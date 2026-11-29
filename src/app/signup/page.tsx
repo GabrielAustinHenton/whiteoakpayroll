@@ -1,5 +1,6 @@
 import { signup } from "../auth-actions";
 import { Field, Notice, StateSelect, messages } from "@/components/ui";
+import { RENEWAL_TERMS } from "@/lib/legal";
 
 export const metadata = { title: "Sign up · White Oak Payroll" };
 
@@ -16,6 +17,14 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
         <Field label="Password" hint="At least 10 characters."><input name="password" type="password" required minLength={10} autoComplete="new-password" /></Field>
         <Field label="Business legal name" hint="As registered with the IRS, for example Good PDX LLC."><input name="legalName" required autoComplete="organization" /></Field>
         <Field label="State where the business is located" hint="We run payroll in Connecticut, Massachusetts, Oregon and New York."><StateSelect name="state" /></Field>
+        <label className="check">
+          <input type="checkbox" name="attest" value="yes" required />
+          <span>
+            I am 18 or older, I am authorized to set up payroll for this business, and I agree to the{" "}
+            <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.
+          </span>
+        </label>
+        <p className="small muted">{RENEWAL_TERMS}</p>
         <button type="submit">Create company</button>
         <p className="small muted">Already have an account? <a href="/login">Sign in</a></p>
       </form>
