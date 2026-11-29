@@ -181,6 +181,7 @@ model Company {
   invoices      Invoice[]
   auditLogs     AuditLog[]
   checks        Check[]
+  returnedDeposits ReturnedDeposit[]
   retirementPlans RetirementPlan[]
 }
 
@@ -461,6 +462,7 @@ model PayRunLine {
   /** Engine output for this paycheck: tax lines, deductions, taxable wages. Paystub source. */
   detail       Json?
   checks       Check[]
+  returnedDeposits ReturnedDeposit[]
 
   @@unique([payRunId, employeeId])
 }
@@ -550,6 +552,46 @@ model Check {
   createdAt           DateTime           @default(now())
 
   @@unique([companyId, number])
+}
+
+enum DepositReturnStatus {
+  /** Waiting for a new bank account (or the owner's choice of a paper check). */
+  WAITING
+  /** Sent again by direct deposit. */
+  RESENT
+  /** Paid by paper check instead; the returned money goes back to the company. */
+  CHECK_ISSUED
+}
+
+/**
+ * A paycheck direct deposit the employee's bank sent back (ACH return, e.g. R03 no account).
+ * Until TD Bank's return file is connected, payroll staff or the owner record it from the pay run.
+ * It is rerouted automatically: when the employee saves a new account it goes out again, and if
+ * they switch to paper checks a check is issued.
+ */
+model ReturnedDeposit {
+  id            String              @id @default(cuid())
+  companyId     String
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payRunLineId  String
+  payRunLine    PayRunLine          @relation(fields: [payRunLineId], references: [id], onDelete: Cascade)
+  employeeId    String
+  amountCents   Int
+  /** NACHA return reason code, e.g. R03. */
+  returnCode    String
+  /** Last 4 of the account it bounced from. */
+  bouncedLast4  String?
+  status        DepositReturnStatus @default(WAITING)
+  resentToLast4 String?
+  /** Simulated money movement reference for the resend or the refund to the company. */
+  moneyRef      String?
+  checkId       String?
+  recordedById  String?
+  createdAt     DateTime            @default(now())
+  resolvedAt    DateTime?
+
+  @@index([companyId, status])
+  @@index([employeeId, status])
 }
 
 /** A reminder that was sent, so the daily job sends each one once. key e.g. "approve:<runId>". */

@@ -9,7 +9,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Load what buildTodos needs for one company. */
 export async function todoFacts(companyId: string, today = iso(new Date())): Promise<TodoFacts> {
-  const [schedules, openRuns, employees, paid, filed] = await Promise.all([
+  const [schedules, openRuns, employees, paid, filed, returned] = await Promise.all([
     db.paySchedule.findMany({
       where: { companyId },
       include: { payRuns: { where: { offCycle: false, status: { not: "VOIDED" } }, orderBy: { payday: "desc" }, take: 1 } },
@@ -18,6 +18,7 @@ export async function todoFacts(companyId: string, today = iso(new Date())): Pro
     db.employee.findMany({ where: { companyId, status: "ONBOARDING" } }),
     db.payRun.findMany({ where: { companyId, status: "PAID" }, select: { payday: true }, distinct: ["payday"] }),
     db.filing.findMany({ where: { companyId, form: "941", status: "filed" }, select: { period: true } }),
+    db.returnedDeposit.findMany({ where: { companyId, status: "WAITING" }, include: { payRunLine: { select: { payRunId: true, employee: { select: { firstName: true, lastName: true } } } } } }),
   ]);
   return {
     today,
@@ -41,6 +42,14 @@ export async function todoFacts(companyId: string, today = iso(new Date())): Pro
     })),
     paidQuarters: [...new Set(paid.map((r) => `${r.payday.getUTCFullYear()}-Q${Math.floor(r.payday.getUTCMonth() / 3) + 1}`))],
     filed941: filed.map((f) => f.period),
+    returnedDeposits: returned.map((r) => ({
+      id: r.id,
+      name: `${r.payRunLine.employee.firstName} ${r.payRunLine.employee.lastName}`,
+      employeeId: r.employeeId,
+      payRunId: r.payRunLine.payRunId,
+      amountCents: r.amountCents,
+      returnedOn: iso(r.createdAt),
+    })),
   };
 }
 

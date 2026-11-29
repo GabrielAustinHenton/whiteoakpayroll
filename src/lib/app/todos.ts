@@ -39,6 +39,8 @@ export interface TodoFacts {
   paidQuarters: string[];
   /** 941 filings marked filed, by period. */
   filed941: string[];
+  /** Direct deposits the bank sent back that are still waiting for a new account. */
+  returnedDeposits?: { id: string; name: string; employeeId: string; payRunId: string; amountCents: number; returnedOn: string }[];
 }
 
 /** Direct deposits go out by standard ACH, so a run must be approved 2 business days before payday. */
@@ -132,6 +134,18 @@ export function buildTodos(f: TodoFacts): Todo[] {
         remind: daysBetween(today, due) <= 1,
       });
     }
+  }
+
+  for (const r of f.returnedDeposits ?? []) {
+    out.push({
+      key: `returned:${r.id}`,
+      title: `${r.name}'s paycheck came back from their bank`,
+      detail: `${(r.amountCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} is waiting for a new bank account. It is resent automatically once one is saved, or you can pay it by paper check.`,
+      due: r.returnedOn,
+      href: `/payroll/${r.payRunId}`,
+      urgent: true,
+      remind: true,
+    });
   }
 
   // 941 for each finished quarter with payroll, until it is marked filed.
