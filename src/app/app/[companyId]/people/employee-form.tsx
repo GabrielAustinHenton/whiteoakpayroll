@@ -11,10 +11,11 @@ const d = (c: number | undefined) => (c ? (c / 100).toFixed(2) : "");
  * `quick`: the employer enters only name, email, job and pay; the employee is emailed to fill in
  * the rest themselves (self-onboarding).
  */
-export function EmployeeForm({ companyId, schedules, e, action, submit, companyState, quick = false, latestW4 }: { companyId: string; schedules: PaySchedule[]; e?: Employee; action: (f: FormData) => Promise<void>; submit: string; companyState?: string; quick?: boolean; latestW4?: unknown }) {
+export function EmployeeForm({ companyId, schedules, e, action, submit, companyState, quick = false, latestW4, from }: { companyId: string; schedules: PaySchedule[]; e?: Employee; action: (f: FormData) => Promise<void>; submit: string; companyState?: string; quick?: boolean; latestW4?: unknown; from?: "setup" }) {
   return (
     <form action={action} className="form">
       <input type="hidden" name="companyId" value={companyId} />
+      {from && <input type="hidden" name="from" value={from} />}
       {e && <input type="hidden" name="employeeId" value={e.id} />}
       {quick && <input type="hidden" name="selfOnboard" value="on" />}
       <fieldset>
@@ -81,7 +82,8 @@ export function EmployeeForm({ companyId, schedules, e, action, submit, companyS
           )}
           <Field label="401(k) pre-tax (% of pay)" hint="Once a plan is connected on the Retirement page, set savings there instead"><input name="retirementPct" inputMode="decimal" defaultValue={e?.retirementPretaxRate ? (e.retirementPretaxRate * 100).toString() : ""} /></Field>
           <Field label="Health premium ($/check, pre-tax)"><input name="healthPremium" inputMode="decimal" defaultValue={d(e?.healthPremiumCents)} /></Field>
-          {!quick && <Field label="Deposit account number" hint={e?.bankLast4 ? `On file ending ${e.bankLast4}` : "Last 4 kept; deposits simulated"}><input name="bankAccount" inputMode="numeric" /></Field>}
+          {!quick && <Field label="Routing number" hint="9 digits, bottom left of a check"><input name="bankRouting" inputMode="numeric" pattern="\d{9}" autoComplete="off" /></Field>}
+          {!quick && <Field label="Account number" hint={e?.bankLast4 ? `On file ending ${e.bankLast4}. Leave blank to keep it.` : "Last 4 kept; deposits simulated"}><input name="bankAccount" inputMode="numeric" autoComplete="off" /></Field>}
         </div>
       </fieldset>
 

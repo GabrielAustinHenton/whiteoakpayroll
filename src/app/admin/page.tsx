@@ -10,6 +10,7 @@ import { adminEmails, staffEmails } from "@/lib/auth/admins";
 import { loadPortal } from "@/lib/app/admin-metrics";
 import { PRICING, priceLabel } from "@/lib/pricing";
 import { Notice, messages, prettyDate, usd } from "@/components/ui";
+import { encryptionKeyProblem } from "@/lib/security/field-crypto";
 
 export const metadata = { title: "Admin · White Oak Payroll" };
 export const dynamic = "force-dynamic";
@@ -59,6 +60,11 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
     <>
       <h1 className="admin-title">White Oak admin</h1>
       <Notice error={error} ok={ok} />
+      {encryptionKeyProblem() && (
+        <div className="notice error" role="alert">
+          SSN encryption is broken, so nobody can add an employee or finish their details: {encryptionKeyProblem()} In Vercel, set FIELD_ENCRYPTION_KEY to the output of <code>node -e &quot;console.log(require(&apos;crypto&apos;).randomBytes(32).toString(&apos;base64&apos;))&quot;</code> and redeploy.
+        </div>
+      )}
       <p className="muted small">Signed in as {user.name}. Opening a client shows their account read-only; every admin visit is logged.</p>
 
       <div className="stats">

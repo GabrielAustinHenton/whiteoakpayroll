@@ -9,7 +9,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
  * and approving refuses while any "stop" is left.
  */
 export async function runFlags(payRunId: string, today = iso(new Date())): Promise<RunFlag[]> {
-  const run = await db.payRun.findUniqueOrThrow({ where: { id: payRunId }, include: { lines: { include: { employee: true } } } });
+  const run = await db.payRun.findUniqueOrThrow({ where: { id: payRunId }, include: { lines: { include: { employee: true } }, _count: { select: { contractorPayments: true } } } });
   const onRun = run.lines.map((l) => l.employeeId);
   const [previous, waiting, overlapping, lastRegular] = await Promise.all([
     db.payRunLine.findMany({
@@ -67,5 +67,6 @@ export async function runFlags(payRunId: string, today = iso(new Date())): Promi
       payRateCents: l.employee.payRateCents,
     })),
     waitingOnboarding: waiting.map((w) => `${w.firstName} ${w.lastName}`),
+    contractorPayments: run._count.contractorPayments,
   });
 }

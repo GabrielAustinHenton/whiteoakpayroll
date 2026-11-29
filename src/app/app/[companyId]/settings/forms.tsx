@@ -1,6 +1,6 @@
 import type { Company } from "@prisma/client";
 import { Field, StateSelect, dateStr } from "@/components/ui";
-import { FREQUENCY_LABEL } from "@/lib/app/periods";
+import { FREQUENCY_LABEL, suggestedFirstPayday } from "@/lib/app/periods";
 import { createSchedule, updateBank, updateCompany, upsertStateAccount } from "../actions";
 
 /**
@@ -25,7 +25,7 @@ export function CompanyForm({ c, ...p }: P & { c: Company }) {
       <div className="row">
         <Field label="Legal name"><input name="legalName" defaultValue={c.legalName} required /></Field>
         <Field label="Doing business as"><input name="tradeName" defaultValue={c.tradeName ?? ""} /></Field>
-        <Field label="EIN"><input name="ein" defaultValue={c.ein} required /></Field>
+        <Field label="EIN" hint="9 digits, on your IRS letter (CP 575)"><input name="ein" defaultValue={c.ein} required placeholder="12-3456789" /></Field>
       </div>
       <Field label="Street address"><input name="addressLine1" defaultValue={c.addressLine1} required /></Field>
       <div className="row">
@@ -58,24 +58,28 @@ export function BankForm({ c, ...p }: P & { c: Company }) {
   );
 }
 
-export function StateAccountForm({ defaultState, ...p }: P & { defaultState?: string }) {
+/** `onlyState`: the setup wizard asks for one state at a time and shows only that state's questions. */
+export function StateAccountForm({ defaultState, onlyState, ...p }: P & { defaultState?: string; onlyState?: string }) {
+  const show = (st: string) => !onlyState || onlyState === st;
   return (
     <form action={upsertStateAccount} className="form">
       <Hidden {...p} />
       <div className="row">
-        <Field label="State"><StateSelect name="state" defaultValue={defaultState} /></Field>
+        {onlyState ? <input type="hidden" name="state" value={onlyState} /> : <Field label="State"><StateSelect name="state" defaultValue={defaultState} /></Field>}
         <Field label="Withholding account no." hint="CT Tax Reg., MA account, OR BIN, NY withholding ID. Leave blank if you applied and are waiting."><input name="withholdingAccount" /></Field>
         <Field label="Unemployment account no."><input name="unemploymentAccount" /></Field>
         <Field label="Unemployment rate (%)" hint="On the rate notice the state mailed you, e.g. 2.4"><input name="suiRatePct" inputMode="decimal" required /></Field>
       </div>
-      <Field label="Oregon only: work site transit district" hint="Portland metro is TriMet; Eugene/Springfield is Lane Transit District.">
-        <select name="orTransitDistrict" defaultValue="">
-          <option value="">None</option>
-          <option value="trimet">TriMet</option>
-          <option value="lane">Lane Transit District</option>
-        </select>
-      </Field>
-      <label className="check"><input type="checkbox" name="lessFrequentPayApproval" /> Connecticut only: we have Labor Commissioner approval to pay less often than every two weeks</label>
+      {show("OR") && (
+        <Field label={onlyState ? "Work site transit district" : "Oregon only: work site transit district"} hint="Portland metro is TriMet; Eugene/Springfield is Lane Transit District.">
+          <select name="orTransitDistrict" defaultValue="">
+            <option value="">None</option>
+            <option value="trimet">TriMet</option>
+            <option value="lane">Lane Transit District</option>
+          </select>
+        </Field>
+      )}
+      {show("CT") && <label className="check"><input type="checkbox" name="lessFrequentPayApproval" /> {onlyState ? "" : "Connecticut only: "}We have Labor Commissioner approval to pay less often than every two weeks</label>}
       <button type="submit">Save state account</button>
     </form>
   );
@@ -92,7 +96,7 @@ export function ScheduleForm({ first, ...p }: P & { first: boolean }) {
             {Object.entries(FREQUENCY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
-        <Field label="First payday"><input type="date" name="anchorPayday" required defaultValue={dateStr(new Date(Date.now() + 7 * 86_400_000))} /></Field>
+        <Field label="First payday" hint="A weekday, usually a Friday"><input type="date" name="anchorPayday" required defaultValue={suggestedFirstPayday(dateStr(new Date()))} /></Field>
         <Field label="Days from period end to payday" hint="Weekly / every two weeks only"><input name="payLagDays" type="number" min={0} max={14} defaultValue={5} /></Field>
       </div>
       <p className="small muted">CT and MA hourly staff must be paid weekly or every two weeks; NY manual workers weekly; NY never monthly.</p>

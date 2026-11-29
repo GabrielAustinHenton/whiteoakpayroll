@@ -42,6 +42,8 @@ export interface RunCheckFacts {
   leftOff?: string[];
   /** Gross wages of the last paid regular run on this schedule, for a whole-run comparison. */
   previousRunGrossCents?: number | null;
+  /** Contractor payments on this run. */
+  contractorPayments?: number;
 }
 
 export interface RunFlag {
@@ -55,7 +57,7 @@ export function runChecks(f: RunCheckFacts): RunFlag[] {
   const flags: RunFlag[] = [];
   if (f.payday < f.today) flags.push({ level: "stop", message: `Payday ${f.payday} has already passed. Change it or delete this draft and start the next pay run.` });
   else if (f.approveBy < f.today) flags.push({ level: "check", message: `The cutoff for on-time direct deposit was ${f.approveBy}. Deposits may arrive a day or two after payday; paper checks are not affected.` });
-  if (f.lines.length === 0) flags.push({ level: "stop", message: "Nobody is on this pay run." });
+  if (f.lines.length === 0 && !f.contractorPayments) flags.push({ level: "stop", message: "Nobody is on this pay run." });
 
   for (const o of f.overlapping ?? []) {
     const what = `the ${o.offCycle ? "off-cycle " : ""}pay run for ${o.payday} (${o.status.toLowerCase()})`;

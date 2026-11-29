@@ -39,7 +39,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
     <>
       <h1>{c.tradeName ?? c.legalName}</h1>
       <Notice error={error} ok={ok} />
-      <p className="muted">EIN {c.ein} · {c.city}, {c.state}</p>
+      <p className="muted">{c.ein ? `EIN ${c.ein} · ${c.city}, ${c.state}` : "EIN not added yet"}</p>
       <div className="stats">
         <div className="stat"><b>{active}</b>active employees</div>
         <div className="stat"><b>{onboarding}</b>onboarding</div>
