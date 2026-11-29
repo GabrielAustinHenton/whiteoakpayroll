@@ -17,7 +17,9 @@ export default async function NewEmployee({ params, searchParams }: { params: Pr
   const quick = selfOnboarding && sp.full !== "1";
   const bill = await refreshInvoice(companyId, new Date().toISOString().slice(0, 7));
   const after = monthlyBill(bill.peopleCount + 1, bill.addOns.map((a) => a.key));
-  const base = `/app/${companyId}/people/new`;
+  const fromSetup = sp.from === "setup";
+  const base = `/app/${companyId}/people/new${fromSetup ? "?from=setup" : ""}`;
+  const toggle = (full: boolean) => (full ? `${base}${fromSetup ? "&" : "?"}full=1` : base);
   return (
     <>
       <h1>Add an employee</h1>
@@ -30,7 +32,7 @@ export default async function NewEmployee({ params, searchParams }: { params: Pr
         <>
           {selfOnboarding && (
             <p className="small">
-              {quick ? <>You enter the job and pay; they fill in the rest. <a href={`${base}?full=1`}>Enter everything myself instead</a></> : <>Entering everything yourself. <a href={base}>Let them fill in their own details instead</a> (recommended)</>}
+              {quick ? <>You enter the job and pay; they fill in the rest. <a href={toggle(true)}>Enter everything myself instead</a></> : <>Entering everything yourself. <a href={toggle(false)}>Let them fill in their own details instead</a> (recommended)</>}
             </p>
           )}
           {mode === "SELF_SERVE" && (
@@ -40,7 +42,7 @@ export default async function NewEmployee({ params, searchParams }: { params: Pr
                 : `Adding them moves this month's White Oak fee from ${usd(bill.total)} to ${usd(after.total)} (${after.tierRange!.from} to ${after.tierRange!.to} people).`}
             </p>
           )}
-          <EmployeeForm companyId={companyId} schedules={schedules} action={createEmployee} submit={quick ? "Add and email them" : "Add employee"} companyState={company.state} quick={quick} />
+          <EmployeeForm companyId={companyId} schedules={schedules} action={createEmployee} submit={quick ? "Add and email them" : "Add employee"} companyState={company.state} quick={quick} from={fromSetup ? "setup" : undefined} />
         </>
       )}
     </>

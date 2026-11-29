@@ -6,7 +6,6 @@ import { hashPassword, passwordProblem, verifyPassword } from "@/lib/auth/passwo
 import { endSession, startSession, requireUser } from "@/lib/auth/session";
 import { adminAllowed, isStaffEmail } from "@/lib/auth/admins";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { normalizeEin } from "@/lib/app/ids";
 import { audit } from "@/lib/app/payroll-service";
 import { invitePending, userForInvite } from "@/lib/app/invites";
 import { requestPasswordReset, userForReset } from "@/lib/app/password-reset";
@@ -21,12 +20,11 @@ export async function signup(form: FormData) {
   const email = str(form.get("email")).toLowerCase();
   const password = String(form.get("password") ?? "");
   const legalName = str(form.get("legalName"));
-  const ein = normalizeEin(str(form.get("ein")));
   const state = str(form.get("state"));
   if (!name || !email || !legalName) back("/signup", "Fill in every field.");
+  if (!["CT", "MA", "OR", "NY"].includes(state)) back("/signup", "Choose the state where your business is located.");
   const pw = passwordProblem(password);
   if (pw) back("/signup", pw);
-  if (ein.error) back("/signup", ein.error);
   const taken = await db.user.findUnique({ where: { email } });
   if (taken) back("/signup", invitePending(taken) ? "You've already been invited with that email. Use the link in your invite email to set your password." : "That email already has an account. Sign in instead.");
 
@@ -34,12 +32,12 @@ export async function signup(form: FormData) {
   const company = await db.company.create({
     data: {
       legalName,
-      tradeName: str(form.get("tradeName")) || null,
-      ein: ein.value!,
-      addressLine1: str(form.get("addressLine1")),
-      city: str(form.get("city")),
+      // EIN and address come in the setup guide's first step, so signup is five fields.
+      ein: "",
+      addressLine1: "",
+      city: "",
       state,
-      zip: str(form.get("zip")),
+      zip: "",
       memberships: { create: { userId: user.id, role: "CLIENT_OWNER" } },
     },
   });
@@ -81,7 +79,8 @@ export async function acceptInvite(form: FormData) {
   await startSession(user!.id);
   if (isStaffEmail(user!.email)) redirect(landingFor(user!));
   if (user!.memberships.some((m) => m.role !== "EMPLOYEE")) redirect("/app");
-  redirect(user!.employee ? "/me" : "/app");
+  // A new hire who still has paperwork to do goes straight to it.
+  redirect(!user!.employee ? "/app" : user!.employee.ssn ? "/me" : "/me/details");
 }
 
 /** "Forgot password": always the same answer, whether or not the email has an account. */

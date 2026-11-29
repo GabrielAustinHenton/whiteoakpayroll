@@ -21,7 +21,8 @@ import { FEATURE_KEYS, featureOverrides, featuresFor, type Features } from "@/li
 import { cents, str, usd } from "@/components/ui";
 
 const go = (path: string, msg: { error?: string; ok?: string } = {}): never => {
-  const q = msg.error ? `?error=${encodeURIComponent(msg.error)}` : msg.ok ? `?ok=${encodeURIComponent(msg.ok)}` : "";
+  const j = path.includes("?") ? "&" : "?";
+  const q = msg.error ? `${j}error=${encodeURIComponent(msg.error)}` : msg.ok ? `${j}ok=${encodeURIComponent(msg.ok)}` : "";
   redirect(path + q);
 };
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -33,6 +34,8 @@ const page = (form: FormData, companyId: string) => {
   const r = str(form.get("returnTo")).split("?")[0];
   return r.startsWith(`/app/${companyId}/`) && !r.includes("//") ? r : `/app/${companyId}/settings`;
 };
+/** Added from the setup guide: go back there afterwards instead of to the person's page. */
+const fromSetup = (form: FormData) => str(form.get("from")) === "setup";
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const companyName = async (companyId: string) => {
   const c = await db.company.findUniqueOrThrow({ where: { id: companyId } });
@@ -182,7 +185,7 @@ const statusFor = (f: { i9CompletedAt: Date | null }) => (f.i9CompletedAt ? "ACT
 export async function createEmployee(form: FormData) {
   const companyId = id(form);
   const { user, role, mode } = await requireWrite(companyId, "add_people");
-  const back = `/app/${companyId}/people/new`;
+  const back = `/app/${companyId}/people/new${fromSetup(form) ? "?from=setup&full=1" : ""}`;
   if (form.get("selfOnboard") === "on") return createSelfOnboardingEmployee(form, companyId, user.id, role, mode);
   const ssn = normalizeSsn(str(form.get("ssn")));
   if (ssn.error) go(back, { error: ssn.error });
@@ -196,6 +199,7 @@ export async function createEmployee(form: FormData) {
   await syncI9(e.id, f.hireDate, { section1: !!f.i9CompletedAt, section2: !!f.i9CompletedAt, byUserId: user.id });
   await audit(user.id, companyId, "employee.created", { employeeId: e.id });
   const fee = await feeNote(companyId, role, mode);
+  if (fromSetup(form)) go(`/app/${companyId}/setup`, { ok: `${f.firstName} added.${fee}` });
   // Clients add people; White Oak staff review and maintain the record afterwards.
   if (canUse(role, "people", mode)) go(`/app/${companyId}/people/${e.id}`, { ok: `${f.firstName} added.${fee}` });
   go(`/app/${companyId}/people`, { ok: `${f.firstName} ${f.lastName} added. White Oak will review their W-4 and I-9 details before the next payroll.${fee}` });
@@ -203,7 +207,7 @@ export async function createEmployee(form: FormData) {
 
 /** Add someone who fills in their own SSN, address, W-4s, bank account and I-9 Section 1 in the portal. */
 async function createSelfOnboardingEmployee(form: FormData, companyId: string, actorId: string, role: AppRole, mode: ServiceMode) {
-  const back = `/app/${companyId}/people/new`;
+  const back = `/app/${companyId}/people/new${fromSetup(form) ? "?from=setup" : ""}`;
   const c = await db.company.findUniqueOrThrow({ where: { id: companyId } });
   if (!featuresFor(c).employeeSelfOnboarding) go(back, { error: "Employee self-onboarding is off for this company. Turn it on in Company settings, or enter their details yourself." });
   const f = jobFields(form);
@@ -230,7 +234,8 @@ async function createSelfOnboardingEmployee(form: FormData, companyId: string, a
   const invite = await inviteEmployeeLogin(e, c.tradeName || c.legalName);
   await audit(actorId, companyId, "employee.created", { employeeId: e.id, selfOnboarding: true, emailed: invite.emailed });
   const fee = await feeNote(companyId, role, mode);
-  go(`/app/${companyId}/people/${e.id}`, { [invite.emailed ? "ok" : "error"]: `${f.firstName} added. ${invite.message}${fee}` });
+  const next = fromSetup(form) ? `/app/${companyId}/setup` : `/app/${companyId}/people/${e.id}`;
+  go(next, { [invite.emailed ? "ok" : "error"]: `${f.firstName} added. ${invite.message}${fee}` });
 }
 
 export async function resendEmployeeInvite(form: FormData) {
@@ -341,7 +346,7 @@ export async function rehireEmployee(form: FormData) {
 export async function createContractor(form: FormData) {
   const companyId = id(form);
   const { user, role, mode } = await requireWrite(companyId, "people");
-  const back = `/app/${companyId}/people/contractors/new`;
+  const back = `/app/${companyId}/people/contractors/new${fromSetup(form) ? "?from=setup" : ""}`;
   const tinType = str(form.get("tinType")) === "ein" ? "ein" : "ssn";
   const tin = tinType === "ein" ? normalizeEin(str(form.get("tin"))) : normalizeSsn(str(form.get("tin")));
   if (tin.error) go(back, { error: tin.error });
@@ -365,7 +370,7 @@ export async function createContractor(form: FormData) {
     },
   });
   await audit(user.id, companyId, "contractor.created", { contractorId: k.id });
-  go(`/app/${companyId}/people`, { ok: `${legalName} added as a contractor.${await feeNote(companyId, role, mode)}` });
+  go(`/app/${companyId}/${fromSetup(form) ? "setup" : "people"}`, { ok: `${legalName} added as a contractor.${await feeNote(companyId, role, mode)}` });
 }
 
 export async function setContractorStatus(form: FormData) {
@@ -387,7 +392,21 @@ export async function startPayRun(form: FormData) {
   const states = await db.employee.findMany({ where: { companyId, status: { not: "TERMINATED" } }, distinct: ["workState"], select: { workState: true } });
   const missing = states.map((s) => s.workState).filter((s) => !c.stateAccounts.some((a) => a.state === s));
   if (missing.length) go(`/app/${companyId}/payroll`, { error: `Add your ${missing.join(", ")} state account and unemployment rate in Company settings first.` });
-  const run = await createPayRun(companyId, str(form.get("payScheduleId")));
+  if (!c.ein || !c.addressLine1) go(`/app/${companyId}/payroll`, { error: "Add your EIN and business address in Company settings first; they go on every paystub and tax form." });
+  const scheduleId = str(form.get("payScheduleId"));
+  const [payable, contractors, waiting] = await Promise.all([
+    db.employee.count({ where: { companyId, payScheduleId: scheduleId, status: { in: ["ACTIVE", "ONBOARDING"] }, ssn: { not: "" } } }),
+    db.contractor.count({ where: { companyId, status: "ACTIVE" } }),
+    db.employee.findMany({ where: { companyId, payScheduleId: scheduleId, status: { not: "TERMINATED" }, ssn: "" }, select: { firstName: true } }),
+  ]);
+  // Don't open an empty pay run: say who it's waiting on instead.
+  if (!payable && !contractors)
+    go(`/app/${companyId}/payroll`, {
+      error: waiting.length
+        ? `Nobody can be paid yet: ${waiting.map((e) => e.firstName).join(", ")} still ${waiting.length === 1 ? "needs" : "need"} to fill in their details from the email we sent. We'll email you when they finish.`
+        : "Add an employee or contractor first.",
+    });
+  const run = await createPayRun(companyId, scheduleId);
   go(`/app/${companyId}/payroll/${run.id}`);
 }
 
@@ -636,12 +655,4 @@ export async function updateFeatures(form: FormData) {
   await db.company.update({ where: { id: companyId }, data: { features: overrides } });
   await audit(user.id, companyId, "company.features", want);
   go(`/app/${companyId}/settings`, { ok: "Features saved." });
-}
-
-/** The owner confirmed the details from signup in the setup wizard. */
-export async function confirmCompany(form: FormData) {
-  const companyId = id(form);
-  const { user } = await requireWrite(companyId, "settings");
-  await audit(user.id, companyId, "company.confirmed");
-  go(`/app/${companyId}/setup`, { ok: "Company details confirmed." });
 }
