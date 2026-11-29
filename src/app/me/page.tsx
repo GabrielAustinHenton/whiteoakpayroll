@@ -28,10 +28,20 @@ export default async function Me({ searchParams }: { searchParams: Promise<Recor
   const advancesOk = canOfferAdvance(e.workState as LaunchState);
   const company = e.company.tradeName ?? e.company.legalName;
   const clockOn = e.status !== "TERMINATED" && (await timeTrackingOn(e.companyId));
+  const returned = await db.returnedDeposit.findMany({ where: { employeeId: e.id, status: "WAITING" } });
   return (
     <>
       <h1>My pay · {company}</h1>
       <Notice error={error} ok={ok} />
+      {returned.length > 0 && (
+        <div className="card">
+          <p>
+            <b>Your bank sent back {returned.length === 1 ? `a ${usd(returned[0].amountCents)} paycheck` : `${returned.length} paychecks`}.</b>{" "}
+            {f.employeePortal ? "Enter your current bank account and it goes out again right away, or choose a paper check." : `${company} will update your bank account and send it again.`}
+          </p>
+          {f.employeePortal && <a href="/me/details"><button type="button">Update my bank account</button></a>}
+        </div>
+      )}
       {clockOn && <p><a href="/me/clock"><button type="button">Open time clock</button></a></p>}
       {f.employeePortal && !e.ssn && e.status !== "TERMINATED" && (
         <div className="card">

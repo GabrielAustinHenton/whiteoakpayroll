@@ -137,6 +137,7 @@ export async function loadPortal(now = new Date()) {
         employees: { where: { status: { not: "TERMINATED" } }, select: { id: true, firstName: true, lastName: true, status: true, hireDate: true, i9CompletedAt: true, paymentMethod: true, bankLast4: true, workState: true } },
         contractors: { where: { status: "ACTIVE" }, select: { id: true, legalName: true, w9ReceivedAt: true } },
         payRuns: { where: { status: "PAID" }, orderBy: { payday: "desc" }, take: 1, select: { payday: true } },
+        returnedDeposits: { where: { status: "WAITING" }, select: { payRunLine: { select: { payRunId: true } } } },
       },
     }),
     db.payRunLine.findMany({ where: { grossCents: { gt: 0 }, payRun: { status: "PAID", payday: { gte: monthStart, lt: nextMonth } } }, select: { employeeId: true, payRun: { select: { companyId: true } } } }),
@@ -236,6 +237,8 @@ export async function loadPortal(now = new Date()) {
     if (noW9.length) alerts.push({ ...base, kind: "compliance", text: `${noW9.length} contractor${noW9.length > 1 ? "s" : ""} without a W-9`, href: `/app/${c.id}/people` });
     const noBank = c.employees.filter((e) => e.paymentMethod === "DIRECT_DEPOSIT" && !e.bankLast4);
     if (noBank.length) alerts.push({ ...base, kind: "setup", text: `${noBank.length} direct deposit employee${noBank.length > 1 ? "s" : ""} without a bank account`, href: `/app/${c.id}/people` });
+    const rd = c.returnedDeposits;
+    if (rd.length) alerts.push({ ...base, kind: "payroll", text: `${rd.length} returned direct deposit${rd.length > 1 ? "s" : ""} waiting for a new bank account`, href: `/app/${c.id}/payroll/${rd[0].payRunLine.payRunId}` });
   }
   const requested = new Map<string, number>();
   for (const a of advances) if (a.status === "REQUESTED") requested.set(a.employee.companyId, (requested.get(a.employee.companyId) ?? 0) + 1);

@@ -11,7 +11,8 @@ import { GridKeys } from "./grid-keys";
 import { FillHoursFromTime } from "../../time/fill-hours";
 import { runChecks } from "@/lib/app/run-checks";
 import { approveBy } from "@/lib/app/todos";
-import { approveRun, deleteDraftRun, removeContractorPayment, saveRunInputs, voidOrReissueCheck, importHours } from "../../actions";
+import { RETURN_CODES, returnReason } from "@/lib/app/returned-deposits";
+import { approveRun, deleteDraftRun, removeContractorPayment, saveRunInputs, voidOrReissueCheck, importHours, markDepositReturned, payReturnedDepositByCheck } from "../../actions";
 
 function group(details: LineDetail[], payer: "employee" | "employer") {
   const m = new Map<string, { label: string; jurisdiction: string; amount: number }>();
@@ -45,6 +46,15 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
     orderBy: { number: "asc" },
   });
   const draft = run.status === "DRAFT";
+  const returns = draft ? [] : await db.returnedDeposit.findMany({ where: { companyId, payRunLine: { payRunId: runId } }, orderBy: { createdAt: "asc" } });
+  const nameOf = (lineId: string) => {
+    const l = run.lines.find((x) => x.id === lineId);
+    return l ? `${l.employee.firstName} ${l.employee.lastName}` : "";
+  };
+  // Paychecks that went out by direct deposit and could still come back.
+  const deposited = run.status === "PAID"
+    ? run.lines.filter((l) => l.netCents > 0 && !checks.some((c) => c.payRunLineId === l.id && c.status === "ISSUED") && !returns.some((r) => r.payRunLineId === l.id && r.status === "WAITING"))
+    : [];
   const details = run.lines.map((l) => l.detail as unknown as LineDetail).filter(Boolean);
   const employeeTaxes = group(details, "employee");
   const employerTaxes = group(details, "employer");
@@ -189,6 +199,58 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
                 ))}
               </tbody>
             </table>
+          )}
+          {returns.length > 0 && (
+            <>
+              <h3>Returned deposits</h3>
+              <table>
+                <thead><tr><th>Employee</th><th className="num">Amount</th><th>Why the bank sent it back</th><th>What happened</th><th></th></tr></thead>
+                <tbody>
+                  {returns.map((r) => (
+                    <tr key={r.id}>
+                      <td>{nameOf(r.payRunLineId)}</td>
+                      <td className="num">{usd(r.amountCents)}</td>
+                      <td>{r.returnCode} {returnReason(r.returnCode).toLowerCase()}{r.bouncedLast4 ? ` (account ending ${r.bouncedLast4})` : ""}</td>
+                      <td>
+                        {r.status === "WAITING" && <b>Waiting for a new bank account. It is resent automatically once one is saved.</b>}
+                        {r.status === "RESENT" && <>Sent again {r.resolvedAt ? prettyDate(r.resolvedAt) : ""} to the account ending {r.resentToLast4} (simulated)</>}
+                        {r.status === "CHECK_ISSUED" && <>Paid by paper check{checks.find((c) => c.id === r.checkId) ? ` ${checks.find((c) => c.id === r.checkId)!.number}` : ""}. The returned deposit goes back to the company account (simulated).</>}
+                      </td>
+                      <td>
+                        {r.status === "WAITING" && staff && (
+                          <form action={payReturnedDepositByCheck} className="actions">
+                            {hidden}
+                            <input type="hidden" name="returnedDepositId" value={r.id} />
+                            <a href={`/app/${companyId}/people/${run.lines.find((l) => l.id === r.payRunLineId)?.employeeId}`}>Update bank account</a>
+                            <button type="submit" className="secondary">Pay by paper check now</button>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+          {staff && deposited.length > 0 && (
+            <details className="card">
+              <summary>A direct deposit came back from the bank?</summary>
+              <p className="small muted">
+                Record it here and White Oak reroutes it: the employee is asked for a new account and the pay goes out again as soon as they save one. If they are paid by paper check, a check is issued instead.
+              </p>
+              <form action={markDepositReturned} className="row">
+                {hidden}
+                <select name="payRunLineId" required defaultValue="" aria-label="Paycheck that came back">
+                  <option value="" disabled>Whose deposit?</option>
+                  {deposited.map((l) => <option key={l.id} value={l.id}>{l.employee.firstName} {l.employee.lastName} · {usd(l.netCents)}</option>)}
+                </select>
+                <select name="returnCode" required defaultValue="" aria-label="Reason the bank gave">
+                  <option value="" disabled>Reason the bank gave</option>
+                  {Object.entries(RETURN_CODES).map(([k, v]) => <option key={k} value={k}>{k}: {v}</option>)}
+                </select>
+                <button type="submit" className="secondary">Mark as returned</button>
+              </form>
+            </details>
           )}
         </>
       )}

@@ -19,6 +19,7 @@ import { i9Dates } from "@/lib/app/onboarding-records";
 import { rehireNeedsNewI9 } from "@/lib/onboarding";
 import { FEATURE_KEYS, featureOverrides, featuresFor, type Features } from "@/lib/app/features";
 import { cents, str, usd } from "@/components/ui";
+import { payReturnedByCheck, recordReturnedDeposit, rerouteForEmployee } from "@/lib/app/returned-deposits";
 
 const go = (path: string, msg: { error?: string; ok?: string } = {}): never => {
   const q = msg.error ? `?error=${encodeURIComponent(msg.error)}` : msg.ok ? `?ok=${encodeURIComponent(msg.ok)}` : "";
@@ -279,6 +280,8 @@ export async function updateEmployee(form: FormData) {
     go(back, { ok: "Saved." });
   }
   const f = employeeFields(form);
+  // The account box is blank unless it is being changed: keep the account on file.
+  f.bankLast4 ||= existing.bankLast4;
   const scheduleId = str(form.get("payScheduleId"));
   await validateEmployee(companyId, f, scheduleId, back);
   const ssnRaw = str(form.get("ssn"));
@@ -299,7 +302,7 @@ export async function updateEmployee(form: FormData) {
     },
   });
   await audit(user.id, companyId, "employee.updated", { employeeId });
-  go(back, { ok: "Saved." });
+  go(back, { ok: `Saved.${rerouteNote(await rerouteForEmployee(employeeId, user.id))}` });
 }
 
 export async function terminateEmployee(form: FormData) {
@@ -503,6 +506,47 @@ export async function voidOrReissueCheck(form: FormData) {
   } catch (e) {
     if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
     go(`/app/${companyId}/payroll/${payRunId}`, { error: (e as Error).message });
+  }
+}
+
+/* ---------- Returned direct deposits ---------- */
+
+function rerouteNote(steps: Awaited<ReturnType<typeof rerouteForEmployee>>) {
+  if (!steps.length) return "";
+  const s = steps[0];
+  const n = steps.length === 1 ? "The returned deposit was" : `${steps.length} returned deposits were`;
+  return s.kind === "resend" ? ` ${n} sent again to the account ending ${s.toLast4}.` : ` ${n} turned into a paper check; print it from the pay run.`;
+}
+
+export async function markDepositReturned(form: FormData) {
+  const companyId = id(form);
+  const { user } = await requireWrite(companyId, "payroll");
+  const back = `/app/${companyId}/payroll/${str(form.get("payRunId"))}`;
+  try {
+    const { rerouted } = await recordReturnedDeposit(companyId, str(form.get("payRunLineId")), str(form.get("returnCode")), user.id);
+    go(back, {
+      ok: !rerouted
+        ? "Marked as returned. It goes out again as soon as there is a new bank account, or you can pay it by paper check below."
+        : rerouted.kind === "resend"
+          ? `Marked as returned and sent again to the newer account ending ${rerouted.toLast4}.`
+          : "Marked as returned. They are paid by paper check, so a check was issued; print it below.",
+    });
+  } catch (e) {
+    if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
+    go(back, { error: (e as Error).message });
+  }
+}
+
+export async function payReturnedDepositByCheck(form: FormData) {
+  const companyId = id(form);
+  const { user } = await requireWrite(companyId, "payroll");
+  const back = `/app/${companyId}/payroll/${str(form.get("payRunId"))}`;
+  try {
+    const c = await payReturnedByCheck(companyId, str(form.get("returnedDepositId")), user.id);
+    go(back, { ok: `Check ${c.number} issued; print it below. The returned deposit goes back to the company account.` });
+  } catch (e) {
+    if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
+    go(back, { error: (e as Error).message });
   }
 }
 

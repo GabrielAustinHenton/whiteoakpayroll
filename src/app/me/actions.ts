@@ -1,5 +1,6 @@
 "use server";
 
+import { rerouteForEmployee } from "@/lib/app/returned-deposits";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
@@ -108,7 +109,14 @@ export async function saveMyDetails(form: FormData) {
   if (onboarding) await syncI9(e.id, e.hireDate, { section1: true });
   await audit(user.id, e.companyId, onboarding ? "employee.self_onboarded" : "employee.self_updated", { employeeId: e.id, bankChanged: !!account });
   if (onboarding) await tellOwners(e.companyId, e.company.tradeName || e.company.legalName, `${e.firstName} ${e.lastName}`, e.id);
-  redirect(`/me?ok=${encodeURIComponent(onboarding ? `Thanks, you're all set. Bring your I-9 documents on your first day so ${e.company.tradeName || e.company.legalName} can finish.` : "Saved. Changes apply from your next paycheck.")}`);
+  const rerouted = onboarding ? [] : await rerouteForEmployee(e.id, user.id);
+  const resent = rerouted.find((s) => s.kind === "resend");
+  const done = resent?.kind === "resend"
+    ? `Saved. Your returned paycheck was sent again to the account ending ${resent.toLast4}; it usually arrives in 1 to 2 business days.`
+    : rerouted.length
+      ? `Saved. Your returned paycheck will be paid by paper check from ${e.company.tradeName || e.company.legalName}.`
+      : "Saved. Changes apply from your next paycheck.";
+  redirect(`/me?ok=${encodeURIComponent(onboarding ? `Thanks, you're all set. Bring your I-9 documents on your first day so ${e.company.tradeName || e.company.legalName} can finish.` : done)}`);
 }
 
 /** Let the owners know a new hire finished their part (and that I-9 Section 2 is theirs now). */

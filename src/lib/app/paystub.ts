@@ -26,7 +26,8 @@ export async function loadPaystub(lineId: string, user: CurrentUser) {
   const taxes = d.result.lines.filter((l) => l.payer === "employee").map((l) => ({ label: l.label, current: l.amount, ytd: ytdOf(l.id) })).filter(nonzero);
   const employerTaxes = d.result.lines.filter((l) => l.payer === "employer").map((l) => ({ label: l.label, current: l.amount, ytd: ytdOf(l.id) })).filter(nonzero);
   const deductions = d.deductionDetail.map((x) => ({ label: DEDUCTION_LABELS[x.kind], current: x.amount, ytd: ytdDed(x.kind) }));
-  const check = await db.check.findFirst({ where: { payRunLineId: lineId, status: "ISSUED" } });
+  const check = await db.check.findFirst({ where: { payRunLineId: lineId, status: "ISSUED" }, orderBy: { number: "desc" } });
+  const resent = await db.returnedDeposit.findFirst({ where: { payRunLineId: lineId, status: "RESENT" }, orderBy: { createdAt: "desc" } });
   const sumYtd = (k: "grossCents" | "netCents") => ytdLines.reduce((s, l) => s + l[k], 0);
   const e = line.employee;
   const c = line.payRun.company;
@@ -34,7 +35,11 @@ export async function loadPaystub(lineId: string, user: CurrentUser) {
     line,
     company: c,
     employee: e,
-    paidBy: check ? `Paper check ${check.number}` : `Direct deposit${line.employee.bankLast4 ? ` to account ending ${line.employee.bankLast4}` : ""}`,
+    paidBy: check
+      ? `Paper check ${check.number}`
+      : resent
+        ? `Direct deposit to account ending ${resent.resentToLast4} (sent again after the first deposit was returned)`
+        : `Direct deposit${line.employee.bankLast4 ? ` to account ending ${line.employee.bankLast4}` : ""}`,
     earnings: [
       ...(e.payBasis === "HOURLY" && line.overtimeHours > 0
         ? [

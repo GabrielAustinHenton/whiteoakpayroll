@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireArea } from "@/lib/auth/session";
-import { Field, Notice, dateStr, messages, prettyDate } from "@/components/ui";
+import { Field, Notice, dateStr, messages, prettyDate, usd } from "@/components/ui";
 import { EmployeeForm } from "../employee-form";
 import { completeI9, rehireEmployee, resendEmployeeInvite, terminateEmployee, updateEmployee } from "../../actions";
 import { i9Deadlines } from "@/lib/onboarding/i9";
@@ -24,6 +24,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     db.stateWithholdingCertificate.findFirst({ where: { employeeId, state: e.workState, supersededAt: null }, orderBy: { createdAt: "desc" } }),
     db.i9Record.findUnique({ where: { employeeId } }),
   ]);
+  const returned = await db.returnedDeposit.findMany({ where: { employeeId, companyId, status: "WAITING" }, include: { payRunLine: { select: { payRunId: true } } } });
   const ws = e.workState as LaunchState;
   const done: Record<string, boolean> = {
     w4: !!latestW4,
@@ -47,6 +48,15 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     <>
       <h1>{e.firstName} {e.lastName} <span className={`badge ${e.status.toLowerCase()}`}>{e.status.toLowerCase()}</span></h1>
       <Notice error={error} ok={ok} />
+      {returned.length > 0 && (
+        <div className="card">
+          <p>
+            <b>{e.firstName}&apos;s bank sent back {returned.length === 1 ? `a ${usd(returned[0].amountCents)} paycheck` : `${returned.length} paychecks`}.</b>{" "}
+            Enter their new account number below (or switch them to paper checks) and it goes out again automatically.
+          </p>
+          <p className="small"><a href={`/app/${companyId}/payroll/${returned[0].payRunLine.payRunId}`}>Or pay it by paper check from the pay run</a></p>
+        </div>
+      )}
       {e.status === "TERMINATED" ? (
         <div className="card">
           <p>Offboarded {prettyDate(e.terminationDate)}{e.terminationReason ? ` (${e.terminationReason})` : ""}.</p>
