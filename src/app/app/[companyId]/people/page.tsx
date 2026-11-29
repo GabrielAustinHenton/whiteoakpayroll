@@ -43,6 +43,7 @@ export default async function People({ params, searchParams }: { params: Promise
         </div>
       )}
       <h2>Contractors</h2>
+      {contractors.some((k) => k.status === "ACTIVE") && <p className="small"><a href={`${base}/contractors/scheduled`}>Scheduled contractor payments</a>: pay someone once, every payday or monthly without adding them to each pay run.</p>}
       {contractors.length === 0 ? <p className="muted">No contractors yet. Contractors get a 1099-NEC at year end; no taxes are withheld.</p> : (
         <div className="table-wrap">
           <table>

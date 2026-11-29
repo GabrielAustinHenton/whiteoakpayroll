@@ -402,6 +402,7 @@ model Contractor {
   status           WorkerStatus @default(ACTIVE)
   createdAt        DateTime     @default(now())
   payments         ContractorPayment[]
+  scheduledPayments ScheduledContractorPayment[]
 }
 
 model ContractorPayment {
@@ -414,6 +415,36 @@ model ContractorPayment {
   memo         String?
   paidOn       DateTime
   checks       Check[]
+  /** Set when the payment was added from a scheduled payment. */
+  scheduledId  String?
+  scheduled    ScheduledContractorPayment? @relation(fields: [scheduledId], references: [id], onDelete: SetNull)
+}
+
+/**
+ * A contractor payment set up ahead of time. It is added to regular pay runs on its pay schedule
+ * when they are started (by hand or by the daily job): once, on every payday, or on the first
+ * payday of each month, from startOn until endOn. Nothing is paid until the pay run is approved.
+ */
+model ScheduledContractorPayment {
+  id            String      @id @default(cuid())
+  companyId     String
+  contractorId  String
+  contractor    Contractor  @relation(fields: [contractorId], references: [id], onDelete: Cascade)
+  payScheduleId String
+  amountCents   Int
+  memo          String?
+  /** ONCE | EVERY_PAYDAY | MONTHLY */
+  repeat        String
+  /** First payday it may go on. */
+  startOn       DateTime
+  /** Last payday it may go on (repeating only). */
+  endOn         DateTime?
+  active        Boolean     @default(true)
+  createdById   String?
+  createdAt     DateTime    @default(now())
+  payments      ContractorPayment[]
+
+  @@index([payScheduleId, active])
 }
 
 model PayRun {

@@ -140,7 +140,7 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
           <table>
             <tbody>
               {run.contractorPayments.map((p) => (
-                <tr key={p.id}><td>{p.contractor.legalName}</td><td className="small muted">{p.memo}</td><td className="num">{usd(p.amountCents)}</td></tr>
+                <tr key={p.id}><td>{p.contractor.legalName}{p.scheduledId && <span className="small muted"> · <a href={`/app/${companyId}/people/contractors/scheduled`}>scheduled</a></span>}</td><td className="small muted">{p.memo}</td><td className="num">{usd(p.amountCents)}</td></tr>
               ))}
             </tbody>
           </table>

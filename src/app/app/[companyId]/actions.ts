@@ -560,6 +560,41 @@ export async function voidOrReissueCheck(form: FormData) {
   }
 }
 
+/* ---------- Scheduled contractor payments ---------- */
+
+export async function scheduleContractorPayment(form: FormData) {
+  const companyId = id(form);
+  const { user } = await requireWrite(companyId, "payroll");
+  const back = `/app/${companyId}/people/contractors/scheduled`;
+  const contractor = await db.contractor.findFirst({ where: { id: str(form.get("contractorId")), companyId, status: "ACTIVE" } });
+  if (!contractor) go(back, { error: "Pick an active contractor." });
+  const schedule = await db.paySchedule.findFirst({ where: { id: str(form.get("payScheduleId")), companyId } });
+  if (!schedule) go(back, { error: "Pick a pay schedule." });
+  const amount = cents(form.get("amount"));
+  if (amount <= 0) go(back, { error: "Enter the amount to pay." });
+  const repeat = str(form.get("repeat"));
+  if (!["ONCE", "EVERY_PAYDAY", "MONTHLY"].includes(repeat)) go(back, { error: "Pick how often to pay." });
+  const startOn = str(form.get("startOn"));
+  const endOn = repeat === "ONCE" ? "" : str(form.get("endOn"));
+  const ok = /^\d{4}-\d{2}-\d{2}$/;
+  if (!ok.test(startOn)) go(back, { error: "Enter the first payday it can go on." });
+  if (endOn && (!ok.test(endOn) || endOn < startOn)) go(back, { error: "The last payday must be on or after the first." });
+  const s = await db.scheduledContractorPayment.create({
+    data: { companyId, contractorId: contractor!.id, payScheduleId: schedule!.id, amountCents: amount, memo: str(form.get("memo")) || null, repeat, startOn: day(startOn), endOn: endOn ? day(endOn) : null, createdById: user.id },
+  });
+  await audit(user.id, companyId, "contractor.payment_scheduled", { scheduledId: s.id, contractorId: contractor!.id, amountCents: amount, repeat });
+  go(back, { ok: `Scheduled. ${contractor!.businessName ?? contractor!.legalName} is added to ${schedule!.name} pay runs from ${startOn} for you to approve.` });
+}
+
+export async function stopScheduledContractorPayment(form: FormData) {
+  const companyId = id(form);
+  const { user } = await requireWrite(companyId, "payroll");
+  const scheduledId = str(form.get("scheduledId"));
+  await db.scheduledContractorPayment.updateMany({ where: { id: scheduledId, companyId }, data: { active: false } });
+  await audit(user.id, companyId, "contractor.payment_unscheduled", { scheduledId });
+  go(`/app/${companyId}/people/contractors/scheduled`, { ok: "Stopped. It won't be added to new pay runs; drafts already started keep it until you remove it." });
+}
+
 /* ---------- Returned direct deposits ---------- */
 
 function rerouteNote(steps: Awaited<ReturnType<typeof rerouteForEmployee>>) {
@@ -615,7 +650,12 @@ export async function setNextCheckNumber(form: FormData) {
 export async function deleteDraftRun(form: FormData) {
   const companyId = id(form);
   await requireWrite(companyId, "payroll");
-  await db.payRun.deleteMany({ where: { id: str(form.get("payRunId")), companyId, status: "DRAFT" } });
+  const payRunId = str(form.get("payRunId"));
+  // Contractor payments would otherwise outlive the draft (payRun is SetNull) and count as paid.
+  await db.$transaction([
+    db.contractorPayment.deleteMany({ where: { payRunId, payRun: { companyId, status: "DRAFT" } } }),
+    db.payRun.deleteMany({ where: { id: payRunId, companyId, status: "DRAFT" } }),
+  ]);
   go(`/app/${companyId}/payroll`, { ok: "Draft deleted." });
 }
 
