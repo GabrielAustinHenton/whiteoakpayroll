@@ -17,6 +17,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
         <Field label="Password" hint="At least 10 characters."><input name="password" type="password" required minLength={10} autoComplete="new-password" /></Field>
         <Field label="Business legal name" hint="As registered with the IRS, for example Good PDX LLC."><input name="legalName" required autoComplete="organization" /></Field>
         <Field label="State where the business is located" hint="We run payroll in Connecticut, Massachusetts, Oregon and New York."><StateSelect name="state" /></Field>
+        <p className="small muted">Somewhere else? <a href="/waitlist">Join the waitlist for your state</a>.</p>
         <label className="check">
           <input type="checkbox" name="attest" value="yes" required />
           <span>

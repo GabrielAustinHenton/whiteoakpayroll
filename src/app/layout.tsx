@@ -75,7 +75,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <main id="main" tabIndex={-1}>{children}</main>
         <StackTables />
         <footer className="site-footer small muted">
-          <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/terms#copyright">Copyright</a> · No ads, no tracking, no session recording.
+          <a href="/scorecard">Payroll scorecard</a> · <a href="/partners">For accountants</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/terms#copyright">Copyright</a> · No ads, no tracking, no session recording.
         </footer>
       </body>
     </html>
