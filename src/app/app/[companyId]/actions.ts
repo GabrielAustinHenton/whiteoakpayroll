@@ -20,6 +20,7 @@ import { i9Dates } from "@/lib/app/onboarding-records";
 import { rehireNeedsNewI9 } from "@/lib/onboarding";
 import { FEATURE_KEYS, featureOverrides, featuresFor, type Features } from "@/lib/app/features";
 import { cents, prettyDate, str, usd } from "@/components/ui";
+import { runFlags } from "@/lib/app/run-flags";
 import { payReturnedByCheck, recordReturnedDeposit, rerouteForEmployee } from "@/lib/app/returned-deposits";
 
 const go = (path: string, msg: { error?: string; ok?: string } = {}): never => {
@@ -535,6 +536,8 @@ export async function approveRun(form: FormData) {
   const payRunId = str(form.get("payRunId"));
   if (form.get("confirm") !== "on") go(`/app/${companyId}/payroll/${payRunId}`, { error: "Tick the box to confirm the totals." });
   await db.payRun.findFirstOrThrow({ where: { id: payRunId, companyId } });
+  const stop = (await runFlags(payRunId)).find((f) => f.level === "stop");
+  if (stop) go(`/app/${companyId}/payroll/${payRunId}`, { error: `Not approved: ${stop.message}` });
   try {
     await approveAndPay(payRunId, user.id);
   } catch (e) {

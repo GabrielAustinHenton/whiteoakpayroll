@@ -144,6 +144,31 @@ describe("pre-run checks", () => {
     expect(text).toContain("Fay Ho started on 2026-11-25, partway");
     expect(flags.find((f) => f.message.startsWith("Di Fox"))!.level).toBe("stop");
   });
+  it("stops a regular run that overlaps another regular run", () => {
+    const f = runChecks({ ...run, lines: [line], overlapping: [{ payday: "2026-12-04", status: "PAID", offCycle: false }] });
+    expect(f[0]).toMatchObject({ level: "stop" });
+    expect(f[0].message).toContain("paid twice");
+    // An off-cycle bonus run may overlap a paid regular run: only a heads-up.
+    const bonus = runChecks({ ...run, offCycle: true, lines: [line], overlapping: [{ payday: "2026-12-04", status: "PAID", offCycle: false }] });
+    expect(bonus.map((x) => x.level)).toEqual(["check"]);
+    // ...and an overlapping draft off-cycle run is not worth mentioning.
+    expect(runChecks({ ...run, lines: [line], overlapping: [{ payday: "2026-12-04", status: "DRAFT", offCycle: true }] })).toEqual([]);
+  });
+  it("flags someone paid last time who is missing now", () => {
+    const [f] = runChecks({ ...run, lines: [line], leftOff: ["Gus Park"] });
+    expect(f).toMatchObject({ level: "check" });
+    expect(f.message).toContain("Gus Park was paid last time");
+  });
+  it("compares the whole run with the last one", () => {
+    expect(runChecks({ ...run, lines: [line], previousRunGrossCents: 160_000 })).toEqual([]);
+    expect(runChecks({ ...run, lines: [line], previousRunGrossCents: 400_000 })[0].message).toContain("down from $4,000.00");
+    expect(runChecks({ ...run, offCycle: true, lines: [line], previousRunGrossCents: 400_000 })).toEqual([]);
+  });
+  it("stops a line with no pay rate", () => {
+    const f = runChecks({ ...run, lines: [{ ...line, payRateCents: 0, grossCents: 0, netCents: 0 }] });
+    expect(f).toEqual([{ level: "stop", message: "Ana Diaz has no hourly rate on file. Add it on their page, then recalculate." }]);
+    expect(runChecks({ ...run, lines: [{ ...line, payRateCents: 2_000 }] })).toEqual([]);
+  });
   it("stops a run whose payday has passed", () => {
     expect(runChecks({ ...run, today: "2026-12-05", lines: [line] })[0].level).toBe("stop");
   });
