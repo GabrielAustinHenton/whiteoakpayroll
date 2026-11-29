@@ -61,6 +61,21 @@ export function nextPeriod(freq: Frequency, anchorPayday: string, payLagDays: nu
   return monthlyFor(addDays(monthlyFor(lastPayday).payday, 1));
 }
 
+/** True when the ISO date is a Saturday or Sunday. */
+export const isWeekend = (s: string) => [0, 6].includes(day(s).getUTCDay());
+
+/** Friday before (or on) the ISO date: where a weekend payday should move to. */
+export function fridayBefore(s: string): string {
+  const dow = day(s).getUTCDay();
+  return addDays(s, -((dow + 2) % 7));
+}
+
+/** Suggested first payday: the first Friday at least `minDays` after `today` (ISO). */
+export function suggestedFirstPayday(today: string, minDays = 7): string {
+  const start = addDays(today, minDays);
+  return addDays(start, (5 - day(start).getUTCDay() + 7) % 7);
+}
+
 export const PERIODS: Record<Frequency, number> = { WEEKLY: 52, BIWEEKLY: 26, SEMIMONTHLY: 24, MONTHLY: 12 };
 
 export const FREQUENCY_LABEL: Record<Frequency, string> = {

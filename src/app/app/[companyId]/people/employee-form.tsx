@@ -82,7 +82,8 @@ export function EmployeeForm({ companyId, schedules, e, action, submit, companyS
           )}
           <Field label="401(k) pre-tax (% of pay)" hint="Once a plan is connected on the Retirement page, set savings there instead"><input name="retirementPct" inputMode="decimal" defaultValue={e?.retirementPretaxRate ? (e.retirementPretaxRate * 100).toString() : ""} /></Field>
           <Field label="Health premium ($/check, pre-tax)"><input name="healthPremium" inputMode="decimal" defaultValue={d(e?.healthPremiumCents)} /></Field>
-          {!quick && <Field label="Deposit account number" hint={e?.bankLast4 ? `On file ending ${e.bankLast4}` : "Last 4 kept; deposits simulated"}><input name="bankAccount" inputMode="numeric" /></Field>}
+          {!quick && <Field label="Routing number" hint="9 digits, bottom left of a check"><input name="bankRouting" inputMode="numeric" pattern="\d{9}" autoComplete="off" /></Field>}
+          {!quick && <Field label="Account number" hint={e?.bankLast4 ? `On file ending ${e.bankLast4}. Leave blank to keep it.` : "Last 4 kept; deposits simulated"}><input name="bankAccount" inputMode="numeric" autoComplete="off" /></Field>}
         </div>
       </fieldset>
 

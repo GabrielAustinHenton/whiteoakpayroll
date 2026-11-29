@@ -61,6 +61,10 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
   const deductions = new Map<string, number>();
   for (const d of details) for (const x of d.deductionDetail) deductions.set(x.kind, (deductions.get(x.kind) ?? 0) + x.amount);
   const contractorTotal = run.contractorPayments.reduce((s, p) => s + p.amountCents, 0);
+  // Same rule as approval: paper check if chosen, or if there is no bank account on file.
+  const byCheck = (l: (typeof run.lines)[number]) => l.employee.paymentMethod === "CHECK" || !l.employee.bankLast4;
+  const netByCheck = run.lines.filter(byCheck).reduce((s, l) => s + l.netCents, 0);
+  const contractorsByCheck = run.contractorPayments.filter((p) => p.contractor.paymentMethod === "CHECK").reduce((s, p) => s + p.amountCents, 0);
   const sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
   const net = run.lines.reduce((s, l) => s + l.netCents, 0);
   const federal = sum([...employeeTaxes, ...employerTaxes].filter((x) => x.jurisdiction === "US"));
@@ -291,8 +295,10 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
 
       <h3>Where the money goes</h3>
       <table><tbody>
-        <tr><td>Net pay by direct deposit</td><td className="num">{usd(net)}</td></tr>
-        <tr><td>Contractors by direct deposit</td><td className="num">{usd(contractorTotal)}</td></tr>
+        <tr><td>Net pay by direct deposit</td><td className="num">{usd(net - netByCheck)}</td></tr>
+        {netByCheck > 0 && <tr><td>Net pay by paper check</td><td className="num">{usd(netByCheck)}</td></tr>}
+        {contractorTotal > 0 && contractorTotal > contractorsByCheck && <tr><td>Contractors by direct deposit</td><td className="num">{usd(contractorTotal - contractorsByCheck)}</td></tr>}
+        {contractorsByCheck > 0 && <tr><td>Contractors by paper check</td><td className="num">{usd(contractorsByCheck)}</td></tr>}
         <tr><td>Federal taxes (IRS via EFTPS)</td><td className="num">{usd(federal)}</td></tr>
         <tr><td>State taxes and programs</td><td className="num">{usd(state)}</td></tr>
         <tr><td>Benefits and other deductions</td><td className="num">{usd(sum([...deductions].map(([, amount]) => ({ amount }))))}</td></tr>
@@ -323,7 +329,7 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
   );
 }
 
-type RunWithLines = { id: string; companyId: string; payScheduleId: string; payday: Date; lines: { employeeId: string; hours: number | null; overtimeHours: number; bonusCents: number; grossCents: number; netCents: number; employee: { firstName: string; lastName: string; payBasis: "HOURLY" | "SALARIED"; defaultHours: number; paymentMethod: string; bankLast4: string | null; i9CompletedAt: Date | null; hireDate: Date; terminationDate: Date | null } }[]; periodStart: Date; periodEnd: Date };
+type RunWithLines = { id: string; companyId: string; payScheduleId: string; payday: Date; contractorPayments: unknown[]; lines: { employeeId: string; hours: number | null; overtimeHours: number; bonusCents: number; grossCents: number; netCents: number; employee: { firstName: string; lastName: string; payBasis: "HOURLY" | "SALARIED"; defaultHours: number; paymentMethod: string; bankLast4: string | null; i9CompletedAt: Date | null; hireDate: Date; terminationDate: Date | null } }[]; periodStart: Date; periodEnd: Date };
 
 /** Pre-run checks for a draft: unusual hours or pay, missing bank accounts, onboarding not done. */
 async function draftFlags(run: RunWithLines, iso: (d: Date) => string) {
@@ -361,5 +367,6 @@ async function draftFlags(run: RunWithLines, iso: (d: Date) => string) {
       terminationDate: l.employee.terminationDate ? iso(l.employee.terminationDate) : null,
     })),
     waitingOnboarding: waiting.map((w) => `${w.firstName} ${w.lastName}`),
+    contractorPayments: run.contractorPayments.length,
   });
 }

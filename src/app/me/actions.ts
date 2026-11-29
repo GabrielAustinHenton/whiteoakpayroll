@@ -12,7 +12,8 @@ import { cents, str } from "@/components/ui";
 import { featuresFor } from "@/lib/app/features";
 import { normalizeSsn } from "@/lib/app/ids";
 import { stateW4From, w4EntryFrom, w4From } from "@/lib/app/employee-input";
-import { protectSsn } from "@/lib/security/field-crypto";
+import { KEY_PROBLEM_MESSAGE, encryptionKeyProblem, protectSsn } from "@/lib/security/field-crypto";
+import { isValidRouting } from "@/lib/money-movement/nacha";
 import { recordWithholdingForms, syncI9 } from "@/lib/app/onboarding-store";
 import { validateSection1, type I9Attestation, type I9Section1 } from "@/lib/onboarding/i9";
 import { appUrl, buttonEmail, sendEmail } from "@/lib/email";
@@ -60,7 +61,7 @@ export async function saveMyDetails(form: FormData) {
   const paymentMethod = str(form.get("paymentMethod")) === "CHECK" ? "CHECK" : "DIRECT_DEPOSIT";
   const routing = str(form.get("routing")).replace(/\D/g, "");
   const account = str(form.get("account")).replace(/\D/g, "");
-  if (account && (routing.length !== 9 || account.length < 4)) return back("The routing number is 9 digits and the account number at least 4.");
+  if (account && (!isValidRouting(routing) || account.length < 4)) return back("Check your routing number (9 digits, bottom left of a check) and account number (at least 4 digits).");
   if (paymentMethod === "DIRECT_DEPOSIT" && !account && !e.bankLast4) return back("Enter your bank account for direct deposit, or choose a paper check.");
 
   const data: Prisma.EmployeeUpdateInput = {
@@ -96,6 +97,11 @@ export async function saveMyDetails(form: FormData) {
     const issues = validateSection1(section1, { eVerify: false });
     if (issues.length) return back(issues[0].message);
     if (signed.toLowerCase().replace(/\s+/g, " ") !== `${e.firstName} ${e.lastName}`.toLowerCase()) return back(`Sign by typing your name exactly as ${e.firstName} ${e.lastName}.`);
+    const keyProblem = encryptionKeyProblem();
+    if (keyProblem) {
+      console.error(`SSN encryption unavailable: ${keyProblem}`);
+      return back(KEY_PROBLEM_MESSAGE);
+    }
     Object.assign(data, {
       ...protectSsn(ssn.value!),
       birthDate: new Date(`${dob}T00:00:00Z`),

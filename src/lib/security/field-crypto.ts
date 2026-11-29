@@ -47,6 +47,20 @@ export function keyring(env: Record<string, string | undefined> = process.env): 
   return { currentId: "dev", keys };
 }
 
+/** Why SSNs can't be saved right now (a missing or badly formatted key), or null when encryption works. */
+export function encryptionKeyProblem(env: Record<string, string | undefined> = process.env): string | null {
+  try {
+    keyring(env);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/** Shown to customers when the key is broken: nothing was saved, and it is our problem, not theirs. */
+export const KEY_PROBLEM_MESSAGE =
+  "We can't save Social Security numbers right now because of a setup problem on our side. Nothing was saved. Please try again later or email hello@whiteoakpayroll.com.";
+
 export function encryptField(plain: string, ring: Keyring = keyring()): string {
   const key = ring.keys.get(ring.currentId)!;
   const iv = randomBytes(12);

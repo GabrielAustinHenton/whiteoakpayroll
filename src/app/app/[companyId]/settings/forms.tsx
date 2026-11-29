@@ -1,6 +1,6 @@
 import type { Company } from "@prisma/client";
 import { Field, StateSelect, dateStr } from "@/components/ui";
-import { FREQUENCY_LABEL } from "@/lib/app/periods";
+import { FREQUENCY_LABEL, suggestedFirstPayday } from "@/lib/app/periods";
 import { createSchedule, updateBank, updateCompany, upsertStateAccount } from "../actions";
 
 /**
@@ -96,7 +96,7 @@ export function ScheduleForm({ first, ...p }: P & { first: boolean }) {
             {Object.entries(FREQUENCY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
-        <Field label="First payday"><input type="date" name="anchorPayday" required defaultValue={dateStr(new Date(Date.now() + 7 * 86_400_000))} /></Field>
+        <Field label="First payday" hint="A weekday, usually a Friday"><input type="date" name="anchorPayday" required defaultValue={suggestedFirstPayday(dateStr(new Date()))} /></Field>
         <Field label="Days from period end to payday" hint="Weekly / every two weeks only"><input name="payLagDays" type="number" min={0} max={14} defaultValue={5} /></Field>
       </div>
       <p className="small muted">CT and MA hourly staff must be paid weekly or every two weeks; NY manual workers weekly; NY never monthly.</p>
