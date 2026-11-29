@@ -38,7 +38,8 @@ export default async function NewContractor({ params, searchParams }: { params: 
               <option value="CHECK">Paper check</option>
             </select>
           </Field>
-          <Field label="Deposit account number" hint="Last 4 kept; deposits simulated"><input name="bankAccount" inputMode="numeric" /></Field>
+          <Field label="Routing number" hint="9 digits, bottom left of a check"><input name="bankRouting" inputMode="numeric" pattern="\d{9}" autoComplete="off" /></Field>
+          <Field label="Account number" hint="Last 4 kept; deposits simulated"><input name="bankAccount" inputMode="numeric" autoComplete="off" /></Field>
         </div>
         <label className="check"><input type="checkbox" name="w9" defaultChecked /> Signed W-9 received</label>
         <button type="submit">Add contractor</button>

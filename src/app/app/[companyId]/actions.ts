@@ -10,15 +10,16 @@ import { normalizeEin, normalizeSsn } from "@/lib/app/ids";
 import { checkPayFrequency, type LaunchState } from "@/lib/payroll/schedules";
 import { canOfferAdvance } from "@/lib/payroll/advances";
 import { approveAndPay, audit, voidCheck, createPayRun, generateFilings, recalculate, refreshInvoice } from "@/lib/app/payroll-service";
-import { DEFAULT_HOURS, type Frequency } from "@/lib/app/periods";
+import { DEFAULT_HOURS, fridayBefore, isWeekend, type Frequency } from "@/lib/app/periods";
 import { nameKey, readTimeExport } from "@/lib/app/time-import";
 import { stateW4From, w4EntryFrom, w4From } from "@/lib/app/employee-input";
-import { protectSsn } from "@/lib/security/field-crypto";
+import { KEY_PROBLEM_MESSAGE, encryptionKeyProblem, protectSsn } from "@/lib/security/field-crypto";
+import { isValidRouting } from "@/lib/money-movement/nacha";
 import { recordWithholdingForms, syncI9 } from "@/lib/app/onboarding-store";
 import { i9Dates } from "@/lib/app/onboarding-records";
 import { rehireNeedsNewI9 } from "@/lib/onboarding";
 import { FEATURE_KEYS, featureOverrides, featuresFor, type Features } from "@/lib/app/features";
-import { cents, str, usd } from "@/components/ui";
+import { cents, prettyDate, str, usd } from "@/components/ui";
 import { payReturnedByCheck, recordReturnedDeposit, rerouteForEmployee } from "@/lib/app/returned-deposits";
 
 const go = (path: string, msg: { error?: string; ok?: string } = {}): never => {
@@ -80,7 +81,7 @@ export async function updateBank(form: FormData) {
   const { user } = await requireWrite(companyId, "settings");
   const routing = str(form.get("routing")).replace(/\D/g, "");
   const account = str(form.get("account")).replace(/\D/g, "");
-  if (routing.length !== 9 || account.length < 4) go(page(form, companyId), { error: "Routing number is 9 digits; account number at least 4." });
+  if (!isValidRouting(routing) || account.length < 4) go(page(form, companyId), { error: "Check the routing number (9 digits, bottom left of a check) and the account number (at least 4 digits)." });
   // Only the last 4 are stored until TD Bank holds the account (money movement is simulated).
   await db.company.update({ where: { id: companyId }, data: { bankName: str(form.get("bankName")) || "Bank", bankLast4: account.slice(-4) } });
   await audit(user.id, companyId, "company.bank_updated", { last4: account.slice(-4) });
@@ -114,6 +115,8 @@ export async function createSchedule(form: FormData) {
   const anchor = str(form.get("anchorPayday"));
   if (!["WEEKLY", "BIWEEKLY", "SEMIMONTHLY", "MONTHLY"].includes(frequency) || !/^\d{4}-\d{2}-\d{2}$/.test(anchor))
     go(page(form, companyId), { error: "Choose how often you pay and the first payday." });
+  if ((frequency === "WEEKLY" || frequency === "BIWEEKLY") && isWeekend(anchor))
+    go(page(form, companyId), { error: `${prettyDate(day(anchor))} is a ${day(anchor).getUTCDay() === 0 ? "Sunday" : "Saturday"}, when banks don't send direct deposits. Pick a weekday, such as Friday ${prettyDate(day(fridayBefore(anchor)))}.` });
   await db.paySchedule.create({
     data: { companyId, name: str(form.get("name")) || "Regular", frequency, anchorPayday: day(anchor), payLagDays: Number(str(form.get("payLagDays")) || 5) },
   });
@@ -122,6 +125,24 @@ export async function createSchedule(form: FormData) {
 }
 
 /* ---------- People ---------- */
+
+/** Stop before saving anything when SSNs can't be encrypted (FIELD_ENCRYPTION_KEY missing or malformed). */
+function requireEncryption(back: string) {
+  const problem = encryptionKeyProblem();
+  if (!problem) return;
+  console.error(`SSN encryption unavailable: ${problem}`);
+  go(back, { error: KEY_PROBLEM_MESSAGE });
+}
+
+/** Direct deposit details on the employee and contractor forms: an account number needs a valid routing number. */
+function depositError(form: FormData): string | null {
+  const account = str(form.get("bankAccount")).replace(/\D/g, "");
+  if (!account) return null;
+  const routing = str(form.get("bankRouting")).replace(/\D/g, "");
+  if (!isValidRouting(routing)) return "Enter the 9-digit routing number for their bank account (bottom left of a check). Check the digits if you already did.";
+  if (account.length < 4) return "The account number should be at least 4 digits.";
+  return null;
+}
 
 function employeeFields(form: FormData) {
   const workState = str(form.get("workState"));
@@ -188,8 +209,11 @@ export async function createEmployee(form: FormData) {
   const { user, role, mode } = await requireWrite(companyId, "add_people");
   const back = `/app/${companyId}/people/new${fromSetup(form) ? "?from=setup&full=1" : ""}`;
   if (form.get("selfOnboard") === "on") return createSelfOnboardingEmployee(form, companyId, user.id, role, mode);
+  requireEncryption(back);
   const ssn = normalizeSsn(str(form.get("ssn")));
   if (ssn.error) go(back, { error: ssn.error });
+  const deposit = depositError(form);
+  if (deposit) go(back, { error: deposit });
   const f = employeeFields(form);
   const scheduleId = str(form.get("payScheduleId"));
   const schedule = await validateEmployee(companyId, f, scheduleId, back);
@@ -284,6 +308,8 @@ export async function updateEmployee(form: FormData) {
     await audit(user.id, companyId, "employee.updated", { employeeId });
     go(back, { ok: "Saved." });
   }
+  const deposit = depositError(form);
+  if (deposit) go(back, { error: deposit });
   const f = employeeFields(form);
   // The account box is blank unless it is being changed: keep the account on file.
   f.bankLast4 ||= existing.bankLast4;
@@ -293,6 +319,7 @@ export async function updateEmployee(form: FormData) {
   const ssn = ssnRaw ? normalizeSsn(ssnRaw) : null;
   if (ssn?.error) go(back, { error: ssn.error });
   if (!ssn && !existing.ssn) go(back, { error: "Enter their SSN." });
+  if (ssn) requireEncryption(back);
   await recordWithholdingForms(employeeId, w4EntryFrom(form), f.workState, f.stateW4, { source: "client_hr", enteredById: user.id });
   await syncI9(employeeId, f.hireDate, { section1: !!f.i9CompletedAt, section2: !!f.i9CompletedAt, byUserId: user.id }, existing.status === "TERMINATED" ? existing.terminationDate : null);
   await db.employee.update({
@@ -355,6 +382,8 @@ export async function createContractor(form: FormData) {
   if (tin.error) go(back, { error: tin.error });
   const legalName = str(form.get("legalName"));
   if (!legalName) go(back, { error: "Legal name is required." });
+  const deposit = depositError(form);
+  if (deposit) go(back, { error: deposit });
   const k = await db.contractor.create({
     data: {
       companyId,
