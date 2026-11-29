@@ -21,6 +21,8 @@ export interface RunCheckLine {
   /** YYYY-MM-DD */
   hireDate: string;
   terminationDate: string | null;
+  /** Hourly rate or annual salary, cents. Left out by older callers. */
+  payRateCents?: number;
 }
 
 export interface RunCheckFacts {
@@ -32,6 +34,14 @@ export interface RunCheckFacts {
   lines: RunCheckLine[];
   /** People on this schedule who are still filling in their onboarding (left off the run). */
   waitingOnboarding: string[];
+  /** An off-cycle run (bonus, correction) may overlap a regular one; a regular run may not. */
+  offCycle?: boolean;
+  /** Other runs on this schedule (not voided) whose pay period overlaps this one. */
+  overlapping?: { payday: string; status: "DRAFT" | "APPROVED" | "PAID"; offCycle: boolean }[];
+  /** Active people on this schedule who were paid on the last regular run but are not on this one. */
+  leftOff?: string[];
+  /** Gross wages of the last paid regular run on this schedule, for a whole-run comparison. */
+  previousRunGrossCents?: number | null;
 }
 
 export interface RunFlag {
@@ -47,7 +57,27 @@ export function runChecks(f: RunCheckFacts): RunFlag[] {
   else if (f.approveBy < f.today) flags.push({ level: "check", message: `The cutoff for on-time direct deposit was ${f.approveBy}. Deposits may arrive a day or two after payday; paper checks are not affected.` });
   if (f.lines.length === 0) flags.push({ level: "stop", message: "Nobody is on this pay run." });
 
+  for (const o of f.overlapping ?? []) {
+    const what = `the ${o.offCycle ? "off-cycle " : ""}pay run for ${o.payday} (${o.status.toLowerCase()})`;
+    if (!f.offCycle && !o.offCycle)
+      flags.push({ level: "stop", message: `This pay period overlaps ${what}, so people would be paid twice for the same days. Delete one of them.` });
+    else if (o.status !== "DRAFT")
+      flags.push({ level: "check", message: `This pay period overlaps ${what}. That's fine for a bonus or a correction, but make sure nobody's regular hours are paid twice.` });
+  }
+  for (const n of f.leftOff ?? [])
+    flags.push({ level: "check", message: `${n} was paid last time but isn't on this pay run. If they still work here, delete this draft and start it again to add them back. If they left, offboard them.` });
+  if (!f.offCycle && f.previousRunGrossCents && f.lines.length > 0) {
+    const total = f.lines.reduce((s, l) => s + l.grossCents, 0);
+    const ratio = total / f.previousRunGrossCents;
+    if (ratio >= 1.5 || ratio <= 0.5)
+      flags.push({ level: "check", message: `Total gross pay is ${usd(total)}, ${ratio >= 1.5 ? "up" : "down"} from ${usd(f.previousRunGrossCents)} on the last pay run.` });
+  }
+
   for (const l of f.lines) {
+    if (l.payRateCents === 0 && (l.payBasis === "SALARIED" || (l.hours ?? 0) + l.overtimeHours > 0)) {
+      flags.push({ level: "stop", message: `${l.name} has no ${l.payBasis === "HOURLY" ? "hourly rate" : "salary"} on file. Add it on their page, then recalculate.` });
+      continue;
+    }
     if (l.grossCents === 0) flags.push({ level: "check", message: `${l.name} has no pay this period${l.payBasis === "HOURLY" ? " (0 hours)" : ""}, so they won't get a paycheck.` });
     if (l.netCents < 0 || (l.grossCents > 0 && l.netCents === 0)) flags.push({ level: "stop", message: `${l.name}'s deductions use up their whole paycheck (net ${usd(l.netCents)}). Lower a deduction or advance repayment.` });
     if (l.payBasis === "HOURLY" && l.hours !== null && l.defaultHours > 0 && l.hours > l.defaultHours * 1.5) flags.push({ level: "check", message: `${l.name} has ${l.hours} regular hours, well above their usual ${l.defaultHours}. Is that right, or should some be overtime?` });

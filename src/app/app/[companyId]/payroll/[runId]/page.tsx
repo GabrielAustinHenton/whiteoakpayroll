@@ -9,8 +9,7 @@ import type { TaxLine } from "@/lib/tax-engine";
 import { DEDUCTION_LABELS } from "@/lib/pay-run/review";
 import { GridKeys } from "./grid-keys";
 import { FillHoursFromTime } from "../../time/fill-hours";
-import { runChecks } from "@/lib/app/run-checks";
-import { approveBy } from "@/lib/app/todos";
+import { runFlags } from "@/lib/app/run-flags";
 import { RETURN_CODES, returnReason } from "@/lib/app/returned-deposits";
 import { approveRun, deleteDraftRun, removeContractorPayment, saveRunInputs, voidOrReissueCheck, importHours, markDepositReturned, payReturnedDepositByCheck } from "../../actions";
 
@@ -72,7 +71,7 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
     </>
   );
   const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const flags = draft && staff ? await draftFlags(run, iso) : [];
+  const flags = draft && staff ? await runFlags(run.id) : [];
   const blocked = flags.some((f) => f.level === "stop");
 
   return (
@@ -321,45 +320,4 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
       )}
     </>
   );
-}
-
-type RunWithLines = { id: string; companyId: string; payScheduleId: string; payday: Date; lines: { employeeId: string; hours: number | null; overtimeHours: number; bonusCents: number; grossCents: number; netCents: number; employee: { firstName: string; lastName: string; payBasis: "HOURLY" | "SALARIED"; defaultHours: number; paymentMethod: string; bankLast4: string | null; i9CompletedAt: Date | null; hireDate: Date; terminationDate: Date | null } }[]; periodStart: Date; periodEnd: Date };
-
-/** Pre-run checks for a draft: unusual hours or pay, missing bank accounts, onboarding not done. */
-async function draftFlags(run: RunWithLines, iso: (d: Date) => string) {
-  const [previous, waiting] = await Promise.all([
-    db.payRunLine.findMany({
-      where: { employeeId: { in: run.lines.map((l) => l.employeeId) }, grossCents: { gt: 0 }, payRun: { status: "PAID", offCycle: false, payday: { lt: run.payday } } },
-      orderBy: { payRun: { payday: "desc" } },
-      select: { employeeId: true, grossCents: true },
-    }),
-    db.employee.findMany({ where: { companyId: run.companyId, payScheduleId: run.payScheduleId, status: { not: "TERMINATED" }, ssn: "" }, select: { firstName: true, lastName: true } }),
-  ]);
-  const last = new Map<string, number>();
-  for (const p of previous) if (!last.has(p.employeeId)) last.set(p.employeeId, p.grossCents);
-  const payday = iso(run.payday);
-  return runChecks({
-    today: iso(new Date()),
-    payday,
-    approveBy: approveBy(payday),
-    periodStart: iso(run.periodStart),
-    periodEnd: iso(run.periodEnd),
-    lines: run.lines.map((l) => ({
-      name: `${l.employee.firstName} ${l.employee.lastName}`,
-      payBasis: l.employee.payBasis,
-      hours: l.hours,
-      overtimeHours: l.overtimeHours,
-      defaultHours: l.employee.defaultHours,
-      bonusCents: l.bonusCents,
-      grossCents: l.grossCents,
-      netCents: l.netCents,
-      previousGrossCents: last.get(l.employeeId) ?? null,
-      paymentMethod: l.employee.paymentMethod,
-      bankLast4: l.employee.bankLast4,
-      i9Done: !!l.employee.i9CompletedAt,
-      hireDate: iso(l.employee.hireDate),
-      terminationDate: l.employee.terminationDate ? iso(l.employee.terminationDate) : null,
-    })),
-    waitingOnboarding: waiting.map((w) => `${w.firstName} ${w.lastName}`),
-  });
 }
