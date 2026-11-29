@@ -8,6 +8,7 @@ import { nextPeriod, type Frequency } from "./periods";
 import { quarterForms, yearForms, type FilingInput } from "./filing-docs";
 import { renderFormPdf } from "../pdf/form-pdf";
 import { monthlyBill, type AddOnKey } from "../pricing";
+import { addScheduledPayments } from "./scheduled-contractor-payments";
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -39,6 +40,7 @@ export async function createPayRun(companyId: string, payScheduleId: string) {
       },
     },
   });
+  await addScheduledPayments(run.id);
   await recalculate(run.id);
   return run;
 }
