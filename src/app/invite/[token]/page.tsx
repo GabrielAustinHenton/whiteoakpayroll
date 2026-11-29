@@ -30,6 +30,10 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
         <input type="hidden" name="token" value={token} />
         <Field label="Password" hint="At least 10 characters"><input name="password" type="password" required minLength={10} autoComplete="new-password" /></Field>
         <Field label="Password again"><input name="confirm" type="password" required minLength={10} autoComplete="new-password" /></Field>
+        <p className="small muted">
+          By setting your password you agree to the <a href="/terms" target="_blank">Terms of Service</a> and{" "}
+          <a href="/privacy" target="_blank">Privacy Policy</a>.
+        </p>
         <button type="submit">Set password and sign in</button>
       </form>
     </>

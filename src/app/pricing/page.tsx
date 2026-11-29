@@ -1,4 +1,5 @@
 import { PricingCalculator } from "./pricing-calculator";
+import { RENEWAL_TERMS } from "@/lib/legal";
 
 export default function PricingPage() {
   return (
@@ -9,6 +10,12 @@ export default function PricingPage() {
         are never marked up.
       </p>
       <PricingCalculator />
+      <p>
+        <a href="/signup" className="button">Set up your company</a>
+      </p>
+      <p className="small muted">
+        {RENEWAL_TERMS} Full details in the <a href="/terms#billing">Terms of Service</a>.
+      </p>
     </>
   );
 }

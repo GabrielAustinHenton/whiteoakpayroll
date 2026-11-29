@@ -12,6 +12,7 @@ import { invitePending, userForInvite } from "@/lib/app/invites";
 import { requestPasswordReset, userForReset } from "@/lib/app/password-reset";
 import { str } from "@/components/ui";
 import { landingFor } from "@/lib/auth/landing";
+import { TERMS_VERSION } from "@/lib/legal";
 
 const back = (path: string, error: string) => redirect(`${path}?error=${encodeURIComponent(error)}`);
 
@@ -24,6 +25,7 @@ export async function signup(form: FormData) {
   const ein = normalizeEin(str(form.get("ein")));
   const state = str(form.get("state"));
   if (!name || !email || !legalName) back("/signup", "Fill in every field.");
+  if (form.get("attest") !== "yes") back("/signup", "Confirm you are 18 or older, authorized for this business, and agree to the Terms.");
   const pw = passwordProblem(password);
   if (pw) back("/signup", pw);
   if (ein.error) back("/signup", ein.error);
@@ -43,7 +45,7 @@ export async function signup(form: FormData) {
       memberships: { create: { userId: user.id, role: "CLIENT_OWNER" } },
     },
   });
-  await audit(user.id, company.id, "company.signup", { legalName });
+  await audit(user.id, company.id, "company.signup", { legalName, termsVersion: TERMS_VERSION, attestedAdultAndAuthorized: true });
   await startSession(user.id);
   redirect(`/app/${company.id}/setup`);
 }

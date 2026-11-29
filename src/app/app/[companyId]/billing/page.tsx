@@ -4,6 +4,7 @@ import { Notice, messages, usd } from "@/components/ui";
 import { priceLabel } from "@/lib/pricing";
 import { billPeople, refreshInvoice } from "@/lib/app/payroll-service";
 import { toggleAddOn } from "../actions";
+import { RENEWAL_TERMS, SUPPORT_EMAIL } from "@/lib/legal";
 
 export default async function Billing({ params, searchParams }: { params: Promise<{ companyId: string }>; searchParams: Promise<Record<string, string>> }) {
   const { companyId } = await params;
@@ -40,6 +41,20 @@ export default async function Billing({ params, searchParams }: { params: Promis
         )}
         <p className="small muted">Prices are placeholders and no card is charged in preview.</p>
       </div>
+      <h2>Renewal and cancelling</h2>
+      <div className="card">
+        <p className="small">{RENEWAL_TERMS} See the <a href="/terms#billing">Terms of Service</a>.</p>
+        {staff && (
+          <p>
+            <a
+              className="button secondary"
+              href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Cancel my White Oak plan")}&body=${encodeURIComponent(`Please cancel the plan for company ${companyId} at the end of this month.`)}`}
+            >
+              Cancel my plan
+            </a>
+          </p>
+        )}
+      </div>
       <h2>Add-ons</h2>
       {([["TIME_TRACKING", "Time Tracking", "Employees punch in and out from their phones, only at work (geofenced), with breaks and optional photo; hours flow into pay runs."], ["PTO", "PTO", "Paid time off policies and balances beyond required sick leave."]] as const).map(([k, name, desc]) => (
         <div className="card" key={k}>
@@ -52,7 +67,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
               <button type="submit" className="secondary">{on(k) ? "Turn off" : "Turn on"}</button>
             </form>}
           </div>
-          <p className="small muted">{desc} Price to be announced.</p>
+          <p className="small muted">{desc} Price to be announced. Add-ons renew monthly with your plan; turn one off any time and it stops at the end of that month.</p>
         </div>
       ))}
       <h2>Invoices</h2>
