@@ -1,6 +1,7 @@
 import { signup } from "../auth-actions";
 import { Field, Notice, StateSelect, messages } from "@/components/ui";
 import { testIdsOnly } from "@/lib/app/ids";
+import { RENEWAL_TERMS } from "@/lib/legal";
 
 export const metadata = { title: "Sign up · White Oak Payroll" };
 
@@ -33,6 +34,14 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
             <Field label="ZIP"><input name="zip" required pattern="\d{5}" /></Field>
           </div>
         </fieldset>
+        <label className="check">
+          <input type="checkbox" name="attest" value="yes" required />
+          <span>
+            I am 18 or older, I am authorized to set up payroll for this business, and I agree to the{" "}
+            <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.
+          </span>
+        </label>
+        <p className="small muted">{RENEWAL_TERMS}</p>
         <button type="submit">Create company</button>
         <p className="small muted">Already have an account? <a href="/login">Sign in</a></p>
       </form>

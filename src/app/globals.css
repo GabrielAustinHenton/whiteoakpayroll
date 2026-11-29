@@ -13,6 +13,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
 main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+.site-footer { max-width: 960px; margin: 0 auto; padding: 16px 16px 32px; border-top: 1px solid var(--line, #ddd); }
+.legal h2 { margin-top: 28px; }
+.legal p, .legal li { max-width: 72ch; }
 .site-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .site-header nav { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .site-header nav a { text-decoration-thickness: 1px; text-underline-offset: 3px; }

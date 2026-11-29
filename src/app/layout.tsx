@@ -67,6 +67,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </div>
         )}
         <main id="main" tabIndex={-1}>{children}</main>
+        <footer className="site-footer small muted">
+          <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/terms#copyright">Copyright</a> · No ads, no tracking, no session recording.
+        </footer>
       </body>
     </html>
   );
