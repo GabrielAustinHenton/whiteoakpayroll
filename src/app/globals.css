@@ -164,3 +164,76 @@ details.help summary { cursor: pointer; color: var(--accent); }
 .activity { list-style: none; padding: 0; margin: 0; }
 .activity li { display: grid; grid-template-columns: 13rem 1fr auto; gap: 4px 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 720px) { .activity li { grid-template-columns: 1fr auto; } .activity time { grid-column: 1 / -1; } }
+
+/* Phone layout. Desktop is unchanged: everything here is phone-only or hidden on wider screens. */
+.site-menu, .company-menu { display: none; }
+.chevron { display: inline-block; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; flex: none; }
+details[open] > summary .chevron { transform: translateY(1px) rotate(-135deg); }
+.menu-panel { display: grid; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.18); }
+.menu-panel a, .menu-panel button.link { display: block; padding: 11px 12px; border-radius: 8px; text-decoration: none; color: var(--fg); text-align: left; width: 100%; font-weight: 500; }
+.menu-panel form.inline { display: block; }
+.menu-panel a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.reason-input { width: 16rem; }
+@media (max-width: 720px) {
+  /* Header: brand on the left, a Menu button on the right. */
+  .preview-banner { font-size: 0.78rem; padding: 6px 16px; }
+  .site-header { flex-wrap: nowrap; position: relative; }
+  .site-header .site-nav { display: none; }
+  .site-menu { display: block; }
+  .site-menu > summary, .company-menu > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .site-menu > summary::-webkit-details-marker, .company-menu > summary::-webkit-details-marker { display: none; }
+  .site-menu > summary { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; color: var(--accent); font-weight: 600; font-size: 0.95rem; }
+  .site-menu .menu-panel { position: absolute; right: 16px; top: calc(100% - 4px); z-index: 20; width: 240px; }
+
+  /* Company sections: one drop-down naming the page you're on. */
+  .app-nav-links { display: none; }
+  .company-menu { display: block; position: relative; }
+  .company-menu > summary { justify-content: space-between; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 11px 14px; font-weight: 600; }
+  .company-menu > summary .chevron { color: var(--accent); }
+  .company-menu .menu-panel { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; max-height: 70vh; overflow-y: auto; }
+  .app-nav-head { grid-auto-flow: row; gap: 0; }
+  .app-nav-head .company { font-size: 1.05rem; }
+
+  /* Nothing pushes the page sideways. */
+  .app-shell { grid-template-columns: minmax(0, 1fr); }
+  .app-shell > section { min-width: 0; }
+  input, select, textarea { max-width: 100%; }
+  .reason-input { width: 100%; }
+  .row > input, .row > select { width: 100%; }
+  .row { grid-template-columns: 1fr; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+
+  main { padding-top: 16px; }
+  h1 { font-size: 1.6rem; line-height: 1.25; margin: 8px 0 12px; }
+  h2 { font-size: 1.25rem; margin-top: 28px; }
+  .big { font-size: 1.6rem; }
+  .card { padding: 14px; margin: 16px 0; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { padding: 10px 12px; }
+  .stat b { font-size: 1.2rem; }
+
+  /* Comfortable tap targets. */
+  button, a.button, select { min-height: 42px; }
+  button.link { min-height: 0; }
+  .actions > button, .actions > a.button { flex: 1 1 auto; text-align: center; }
+  .admin-bar { display: grid; gap: 8px; }
+  .admin-bar details form { display: grid; }
+
+  /* Tables with a header row become a stack of cards: one card per row, "label: value" lines. */
+  .table-wrap:has(> table.stack) { overflow: visible; }
+  table.stack, table.stack tbody, table.stack tfoot, table.stack tr, table.stack td, table.stack th { display: block; width: auto; }
+  table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.stack tr { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 6px 14px; margin: 0 0 10px; }
+  table.stack tfoot tr { background: transparent; border-style: dashed; }
+  table.stack td, table.stack tbody th, table.stack tfoot th { display: block; text-align: right; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  table.stack tr > :last-child { border-bottom: 0; }
+  table.stack td::after { content: ""; display: table; clear: both; }
+  table.stack td::before, table.stack tbody th::before, table.stack tfoot th::before { content: attr(data-label); float: left; margin-right: 12px; color: var(--muted); font-size: 0.875rem; font-weight: 400; text-align: left; max-width: 45%; line-height: 1.7; }
+  table.stack td:not([data-label])::before, table.stack th:not([data-label])::before { content: none; }
+  table.stack .cell-title { order: -1; text-align: left; font-weight: 600; font-size: 1.02rem; padding: 8px 0 10px; }
+  table.stack .cell-title::before { content: none; }
+  table.stack .cell-title .small, table.stack .cell-title .muted { font-weight: 400; }
+  table.stack .cell-empty { display: none; }
+  table.stack td input:not([type="checkbox"]):not([type="radio"]) { width: 8.5rem; text-align: right; min-height: 40px; }
+  table.stack td input[type="checkbox"] { width: 22px; height: 22px; }
+}

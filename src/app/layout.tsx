@@ -5,6 +5,7 @@ import { currentUser } from "@/lib/auth/session";
 import { databaseUrl } from "@/lib/db-url";
 import { logout } from "./auth-actions";
 import { NavLinks } from "@/components/nav-links";
+import { SiteMenu, StackTables } from "@/components/mobile-menus";
 
 export const metadata: Metadata = {
   title: "White Oak Payroll",
@@ -23,6 +24,36 @@ async function safeUser() {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const user = await safeUser();
+  const mainLinks = (
+    <>
+      <NavLinks
+        links={[
+          { href: "/pricing", label: "Pricing" },
+          ...(user
+            ? [
+                ...(user.isStaff ? [{ href: "/ops", label: "Payroll desk" }] : []),
+                ...(user.isPlatformAdmin ? [{ href: "/admin", label: "Admin" }] : []),
+                ...(user.memberships.length > 0 ? [{ href: "/app", label: "My company" }] : []),
+                { href: "/me", label: "My pay" },
+                { href: "/account", label: "Account" },
+              ]
+            : []),
+        ]}
+      />
+      {user ? (
+        <>
+          <form action={logout} className="inline">
+            <button type="submit" className="link">Sign out</button>
+          </form>
+        </>
+      ) : (
+        <>
+          <a href="/login">Sign in</a>
+          <a href="/signup">Sign up</a>
+        </>
+      )}
+    </>
+  );
   return (
     <html lang="en">
       <body>
@@ -32,34 +63,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </div>
         <header className="site-header">
           <a href="/" className="brand">White Oak Payroll</a>
-          <nav aria-label="Main">
-            <NavLinks
-              links={[
-                { href: "/pricing", label: "Pricing" },
-                ...(user
-                  ? [
-                      ...(user.isStaff ? [{ href: "/ops", label: "Payroll desk" }] : []),
-                      ...(user.isPlatformAdmin ? [{ href: "/admin", label: "Admin" }] : []),
-                      ...(user.memberships.length > 0 ? [{ href: "/app", label: "My company" }] : []),
-                      { href: "/me", label: "My pay" },
-                      { href: "/account", label: "Account" },
-                    ]
-                  : []),
-              ]}
-            />
-            {user ? (
-              <>
-                <form action={logout} className="inline">
-                  <button type="submit" className="link">Sign out</button>
-                </form>
-              </>
-            ) : (
-              <>
-                <a href="/login">Sign in</a>
-                <a href="/signup">Sign up</a>
-              </>
-            )}
-          </nav>
+          <nav aria-label="Main" className="site-nav">{mainLinks}</nav>
+          {/* Phones: the same links behind a Menu button. */}
+          <SiteMenu>{mainLinks}</SiteMenu>
         </header>
         {user?.needsTwoStep && (
           <div className="two-step-banner" role="alert">
@@ -67,6 +73,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </div>
         )}
         <main id="main" tabIndex={-1}>{children}</main>
+        <StackTables />
         <footer className="site-footer small muted">
           <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/terms#copyright">Copyright</a> · No ads, no tracking, no session recording.
         </footer>
