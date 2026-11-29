@@ -237,3 +237,19 @@ details[open] > summary .chevron { transform: translateY(1px) rotate(-135deg); }
   table.stack td input:not([type="checkbox"]):not([type="radio"]) { width: 8.5rem; text-align: right; min-height: 40px; }
   table.stack td input[type="checkbox"] { width: 22px; height: 22px; }
 }
+
+/* Scorecard and lead forms */
+.quiz-q { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.quiz-q:last-child { border-bottom: 0; }
+.quiz-q p { margin: 0; }
+.quiz-a { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.quiz-a label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.quiz-a input { width: auto; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.meter { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--accent); }
+.meter.risk > span { background: var(--danger); }
+.fix { border-left: 4px solid var(--line); padding: 4px 0 4px 12px; margin: 12px 0; }
+.fix.no { border-left-color: var(--danger); }
+.fix p { margin: 2px 0; }
+.form input:not([type="checkbox"]):not([type="radio"]), .form select, .form textarea { width: 100%; }
