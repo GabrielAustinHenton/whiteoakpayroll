@@ -34,7 +34,7 @@ describe("service modes and feature switches", () => {
 });
 
 describe("setup wizard", () => {
-  const facts: SetupFacts = { companyConfirmed: true, workStates: ["OR"], stateAccounts: [], schedules: 0, bank: false, people: 0, paidRuns: 0 };
+  const facts: SetupFacts = { companyDetails: true, workStates: ["OR"], stateAccounts: [], schedules: 0, bank: false, people: 0, paidRuns: 0 };
   it("starts at the first unfinished step and names missing states", () => {
     const steps = setupSteps(facts);
     expect(currentStep(steps).id).toBe("states");
@@ -46,6 +46,23 @@ describe("setup wizard", () => {
     expect(setupReady(steps)).toBe(true);
     expect(currentStep(steps).id).toBe("payroll");
     expect(currentStep(steps, "bank").id).toBe("bank");
+  });
+  it("starts with the EIN and address when signup only asked for the company name", () => {
+    const steps = setupSteps({ ...facts, companyDetails: false });
+    expect(currentStep(steps).id).toBe("company");
+    expect(steps[0].title).toContain("EIN");
+  });
+  it("doesn't offer a pay run while every employee is still filling in their own details", () => {
+    const steps = setupSteps({ ...facts, stateAccounts: ["OR"], schedules: 1, bank: true, people: 2, waitingOn: ["Jamie", "Sam"] });
+    const people = steps.find((s) => s.id === "people")!;
+    expect(people.done).toBe(false);
+    expect(people.why).toContain("Jamie and Sam");
+    expect(setupReady(steps)).toBe(false);
+    expect(currentStep(steps).id).toBe("people");
+  });
+  it("is ready once at least one person can be paid", () => {
+    const steps = setupSteps({ ...facts, stateAccounts: ["OR"], schedules: 1, bank: true, people: 2, waitingOn: ["Jamie"] });
+    expect(setupReady(steps)).toBe(true);
   });
   it("needs an account for every state people work in", () => {
     const steps = setupSteps({ ...facts, workStates: ["OR", "NY"], stateAccounts: ["OR"], schedules: 1, bank: true, people: 2 });

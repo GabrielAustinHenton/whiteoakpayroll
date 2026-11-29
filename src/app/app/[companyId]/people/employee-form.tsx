@@ -11,10 +11,11 @@ const d = (c: number | undefined) => (c ? (c / 100).toFixed(2) : "");
  * `quick`: the employer enters only name, email, job and pay; the employee is emailed to fill in
  * the rest themselves (self-onboarding).
  */
-export function EmployeeForm({ companyId, schedules, e, action, submit, companyState, quick = false, latestW4 }: { companyId: string; schedules: PaySchedule[]; e?: Employee; action: (f: FormData) => Promise<void>; submit: string; companyState?: string; quick?: boolean; latestW4?: unknown }) {
+export function EmployeeForm({ companyId, schedules, e, action, submit, companyState, quick = false, latestW4, from }: { companyId: string; schedules: PaySchedule[]; e?: Employee; action: (f: FormData) => Promise<void>; submit: string; companyState?: string; quick?: boolean; latestW4?: unknown; from?: "setup" }) {
   return (
     <form action={action} className="form">
       <input type="hidden" name="companyId" value={companyId} />
+      {from && <input type="hidden" name="from" value={from} />}
       {e && <input type="hidden" name="employeeId" value={e.id} />}
       {quick && <input type="hidden" name="selfOnboard" value="on" />}
       <fieldset>

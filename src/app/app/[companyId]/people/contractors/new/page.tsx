@@ -5,7 +5,7 @@ import { createContractor } from "../../../actions";
 export default async function NewContractor({ params, searchParams }: { params: Promise<{ companyId: string }>; searchParams: Promise<Record<string, string>> }) {
   const { companyId } = await params;
   await requireArea(companyId, "people");
-  const { error } = await messages(searchParams);
+  const { error, sp } = await messages(searchParams);
   return (
     <>
       <h1>Add a contractor</h1>
@@ -13,6 +13,7 @@ export default async function NewContractor({ params, searchParams }: { params: 
       <Notice error={error} />
       <form action={createContractor} className="form">
         <input type="hidden" name="companyId" value={companyId} />
+        {sp.from === "setup" && <input type="hidden" name="from" value="setup" />}
         <div className="row">
           <Field label="Legal name (W-9 line 1)"><input name="legalName" required /></Field>
           <Field label="Business name (line 2, optional)"><input name="businessName" /></Field>

@@ -6,8 +6,9 @@ import { currentStep, setupReady, setupSteps } from "@/lib/app/setup";
 import { approveBy } from "@/lib/app/todos";
 import { featuresFor } from "@/lib/app/features";
 import { refreshInvoice } from "@/lib/app/payroll-service";
+import { testIdsOnly } from "@/lib/app/ids";
 import { BankForm, CompanyForm, ScheduleForm, StateAccountForm } from "../settings/forms";
-import { confirmCompany, startPayRun } from "../actions";
+import { startPayRun } from "../actions";
 
 const STATE_NAME: Record<string, string> = { CT: "Connecticut", MA: "Massachusetts", OR: "Oregon", NY: "New York" };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -27,18 +28,18 @@ export default async function Setup({ params, searchParams }: { params: Promise<
       contractors: { where: { status: "ACTIVE" } },
     },
   });
-  const [confirmed, paidRuns] = await Promise.all([
-    db.auditLog.count({ where: { companyId, action: { in: ["company.updated", "company.confirmed"] } } }),
-    db.payRun.count({ where: { companyId, status: "PAID" } }),
-  ]);
+  const paidRuns = await db.payRun.count({ where: { companyId, status: "PAID" } });
+  // Emailed to fill in their own SSN, W-4 and bank details and haven't yet: a pay run skips them.
+  const waiting = c.employees.filter((e) => !e.ssn);
   const workStates = [...new Set([c.state, ...c.employees.map((e) => e.workState)])];
   const steps = setupSteps({
-    companyConfirmed: confirmed > 0,
+    companyDetails: !!c.ein && !!c.addressLine1,
     workStates,
     stateAccounts: c.stateAccounts.map((s) => s.state),
     schedules: c.paySchedules.length,
     bank: !!c.bankLast4,
     people: c.employees.length + c.contractors.length,
+    waitingOn: waiting.map((e) => e.firstName),
     paidRuns,
   });
   const step = currentStep(steps, typeof sp.step === "string" ? sp.step : undefined);
@@ -54,7 +55,7 @@ export default async function Setup({ params, searchParams }: { params: Promise<
   return (
     <>
       <h1>Set up payroll</h1>
-      <p className="muted">About 15 minutes. Have your EIN, your state tax account numbers and unemployment rate, and your business bank account handy. You can stop anytime; we save each step.</p>
+      <p className="muted">About 10 minutes. Have your EIN, your state tax account numbers and unemployment rate, and your business bank account handy. You can stop anytime; we save each step.</p>
       <Notice error={error} ok={ok} />
       <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount} aria-label="Setup progress">
         <span style={{ width: `${(doneCount / steps.length) * 100}%` }} />
@@ -77,13 +78,14 @@ export default async function Setup({ params, searchParams }: { params: Promise<
 
           {step.id === "company" && (
             <>
-              <CompanyForm companyId={companyId} c={c} returnTo={here} />
-              {!step.done && (
-                <form action={confirmCompany} className="actions" style={{ marginTop: 12 }}>
-                  <input type="hidden" name="companyId" value={companyId} />
-                  <button type="submit" className="secondary">These details are right</button>
-                </form>
+              {testIdsOnly() && <p className="notice">Preview: use test numbers only. EINs must start with 00 (for example 00-1234567).</p>}
+              {!c.ein && (
+                <details className="help">
+                  <summary>Don&apos;t have an EIN yet?</summary>
+                  <p className="small">Apply free on IRS.gov (search &quot;apply for an EIN online&quot;). It takes about 10 minutes and you get the number right away. Come back here when you have it; everything else is saved.</p>
+                </details>
               )}
+              <CompanyForm companyId={companyId} c={c} returnTo={here} />
             </>
           )}
 
@@ -92,12 +94,12 @@ export default async function Setup({ params, searchParams }: { params: Promise<
               {c.stateAccounts.length > 0 && (
                 <ul>{c.stateAccounts.map((a) => <li key={a.id}>{STATE_NAME[a.state] ?? a.state}: unemployment rate {(a.suiRate * 100).toFixed(2)}%{a.withholdingAccount ? `, withholding ${a.withholdingAccount}` : ", withholding account pending"}</li>)}</ul>
               )}
-              {missingStates.length > 0 && <p>Next: <b>{missingStates.map((s) => STATE_NAME[s] ?? s).join(", ")}</b>.</p>}
+              {missingStates.length > 0 && <h3>{STATE_NAME[missingStates[0]] ?? missingStates[0]}{missingStates.length > 1 ? <span className="small muted"> (then {missingStates.slice(1).map((s) => STATE_NAME[s] ?? s).join(", ")})</span> : null}</h3>}
               <details className="help">
                 <summary>Don&apos;t have these numbers yet?</summary>
                 <p className="small">Register with the state before your first payday: CT at myconneCT and the CT DOL, MA at MassTaxConnect, Oregon with a Combined Employer Registration, NY with the NYS-100. The state mails your unemployment rate; a new employer gets the state&apos;s standard new-employer rate. You can enter the rate now and the account numbers later.</p>
               </details>
-              <StateAccountForm companyId={companyId} returnTo={here} defaultState={missingStates[0] ?? c.state} />
+              <StateAccountForm companyId={companyId} returnTo={here} defaultState={missingStates[0] ?? c.state} onlyState={missingStates[0]} />
             </>
           )}
 
@@ -121,16 +123,23 @@ export default async function Setup({ params, searchParams }: { params: Promise<
             <>
               {c.employees.length + c.contractors.length > 0 ? (
                 <ul>
-                  {c.employees.map((e) => <li key={e.id}>{e.firstName} {e.lastName} · {e.selfOnboardingInvitedAt && !e.selfOnboardingDoneAt ? "invited to fill in their details" : e.status.toLowerCase()}</li>)}
+                  {c.employees.map((e) => (
+                    <li key={e.id}>
+                      <a href={`${base}/people/${e.id}`}>{e.firstName} {e.lastName}</a> · {!e.ssn ? "invited to fill in their details (not on a pay run until they do)" : e.status.toLowerCase()}
+                    </li>
+                  ))}
                   {c.contractors.map((k) => <li key={k.id}>{k.legalName} · contractor</li>)}
                 </ul>
               ) : <p>Nobody yet.</p>}
+              {waiting.length > 0 && !step.done && (
+                <p className="small">Most people finish in about 10 minutes. Didn&apos;t get the email? Open their name above to resend it.</p>
+              )}
               {c.paySchedules.length === 0 ? (
                 <p className="notice">Choose a pay schedule first; everyone is paid on one.</p>
               ) : (
                 <div className="actions">
-                  <a href={`${base}/people/new`}><button type="button">Add an employee</button></a>
-                  <a href={`${base}/people/contractors/new`}><button type="button" className="secondary">Add a contractor</button></a>
+                  <a href={`${base}/people/new?from=setup`}><button type="button" className={step.done ? "secondary" : ""}>{c.employees.length ? "Add another employee" : "Add an employee"}</button></a>
+                  <a href={`${base}/people/contractors/new?from=setup`}><button type="button" className="secondary">Add a contractor</button></a>
                 </div>
               )}
               <p className="small muted">
@@ -148,6 +157,7 @@ export default async function Setup({ params, searchParams }: { params: Promise<
                 return (
                   <div key={s.id} className="card">
                     <p><b>{s.name}</b>: pays {nice(p.periodStart)} to {nice(p.periodEnd)}, payday <b>{nice(p.payday)}</b>. Approve by <b>{nice(approveBy(p.payday))}</b>.</p>
+                    {waiting.length > 0 && <p className="small muted">Not on this pay run until they fill in their details: {waiting.map((e) => e.firstName).join(", ")}.</p>}
                     {features.autoDraftPayroll && <p className="small muted">From now on we prepare each pay run a week before payday and email you when it is ready to approve.</p>}
                     <form action={startPayRun}>
                       <input type="hidden" name="companyId" value={companyId} />
