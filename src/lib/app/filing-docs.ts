@@ -7,6 +7,7 @@ import {
   form1096,
   form940,
   form941,
+  form944,
   formOQ,
   inQuarter,
   inYear,
@@ -21,10 +22,16 @@ import {
   type W2,
 } from "../filings";
 import { usd, type FormDoc } from "../pdf/form-pdf";
+import { hasTemplate } from "../pdf/irs/fill";
+import { fill1096, fill1099Nec, fill941, fill944, fillW2, fillW3, type IrsEmployer } from "../pdf/irs/forms";
 
 /**
  * Turns a company's paid paychecks and contractor payments into completed forms (data + layout)
  * for the filings archive. Figures come from the filings library; this file only lays them out.
+ *
+ * Federal forms (941, 944, W-2, W-3, 1099-NEC, 1096) are archived on the official IRS fill-in PDF
+ * for the tax years we hold templates for (src/lib/pdf/irs/templates); state forms, the 940 and any
+ * year without a template use White Oak's drawn line-by-line copy.
  *
  * Deposits: money movement is a stub, so every tax is treated as deposited on time with its pay
  * run. When TD Bank payments are live, pass the actual deposits instead.
@@ -32,6 +39,10 @@ import { usd, type FormDoc } from "../pdf/form-pdf";
 
 export interface FilingCompany {
   legalName: string;
+  tradeName?: string | null;
+  /** "941" (quarterly) or "944" (annual filer, IRS letter). Default 941. */
+  federalReturn?: string;
+  depositSchedule?: string;
   ein: string;
   address: { line1: string; city: string; state: string; zip: string };
   /** State withholding account numbers by state. */
@@ -61,7 +72,12 @@ export interface GeneratedForm {
   recipient?: string;
   data: unknown;
   doc: FormDoc;
+  /** Builds the official IRS form filled with the same figures, when we hold that year's template. */
+  official?: () => Promise<Uint8Array>;
 }
+
+const irsEmployer = (c: FilingCompany): IrsEmployer => ({ legalName: c.legalName, tradeName: c.tradeName, ein: c.ein, address: c.address });
+const is944 = (c: FilingCompany) => c.federalReturn === "944";
 
 const addr = (a: FilingCompany["address"]) => [a.line1, `${a.city}, ${a.state} ${a.zip}`];
 const n = (x: number) => String(x);
@@ -86,7 +102,7 @@ function statesPaid(records: PaycheckRecord[]): string[] {
   return [...s].sort();
 }
 
-/** Quarterly returns: 941 and each state's quarterly return for states with wages this quarter. */
+/** Quarterly returns: 941 (not for annual 944 filers) and each state's quarterly return for states with wages this quarter. */
 export function quarterForms(input: FilingInput, year: number, q: 1 | 2 | 3 | 4): GeneratedForm[] {
   const period = `${year}-Q${q}`;
   const recs = inQuarter(input.records, year, q);
@@ -94,50 +110,53 @@ export function quarterForms(input: FilingInput, year: number, q: 1 | 2 | 3 | 4)
   const c = input.company;
   const out: GeneratedForm[] = [];
 
-  const liability941 = ["federal_income", "social_security", "medicare", "additional_medicare", "social_security_er", "medicare_er"].reduce((s, id) => s + sumLines(recs, id), 0);
-  const f = form941(input.records, year, q, liability941);
-  out.push({
-    form: "941",
-    period,
-    data: f,
-    doc: {
+  if (!is944(c)) {
+    const liability941 = ["federal_income", "social_security", "medicare", "additional_medicare", "social_security_er", "medicare_er"].reduce((s, id) => s + sumLines(recs, id), 0);
+    const f = form941(input.records, year, q, liability941);
+    out.push({
       form: "941",
-      title: "Employer's QUARTERLY Federal Tax Return",
-      period: `Quarter ${q}, ${year}`,
-      parties: [employerParty(c)],
-      sections: [
-        {
-          heading: "Part 1: Answer these questions for this quarter",
-          rows: [
-            { line: "1", label: "Number of employees who received wages for the pay period including the 12th of the third month", value: n(f.line1_employees) },
-            { line: "2", label: "Wages, tips, and other compensation", value: usd(f.line2_wages) },
-            { line: "3", label: "Federal income tax withheld from wages, tips, and other compensation", value: usd(f.line3_incomeTaxWithheld) },
-            { line: "5a", label: `Taxable social security wages ${usd(f.line5a_ssWages)} x 0.124`, value: usd(f.line5a_ssTax) },
-            { line: "5b", label: `Taxable social security tips ${usd(f.line5b_ssTips)} x 0.124`, value: usd(f.line5b_ssTipsTax) },
-            { line: "5c", label: `Taxable Medicare wages and tips ${usd(f.line5c_medicareWages)} x 0.029`, value: usd(f.line5c_medicareTax) },
-            { line: "5d", label: `Wages subject to Additional Medicare Tax ${usd(f.line5d_addlMedicareWages)} x 0.009`, value: usd(f.line5d_addlMedicareTax) },
-            { line: "5e", label: "Total social security and Medicare taxes", value: usd(f.line5e_total) },
-            { line: "6", label: "Total taxes before adjustments", value: usd(f.line6_totalBeforeAdjustments) },
-            { line: "7", label: "Current quarter's adjustment for fractions of cents", value: usd(f.line7_fractionsOfCents) },
-            { line: "10", label: "Total taxes after adjustments", value: usd(f.line10_totalAfterAdjustments) },
-            { line: "12", label: "Total taxes after adjustments and nonrefundable credits", value: usd(f.line12_totalAfterCredits) },
-            { line: "13", label: "Total deposits for this quarter", value: usd(f.line13_deposits) },
-            { line: "14", label: "Balance due", value: usd(f.line14_balanceDue) },
-            { line: "15", label: "Overpayment", value: usd(f.line15_overpayment) },
-          ],
-        },
-        {
-          heading: "Part 2: Tax liability for the quarter (monthly schedule depositor)",
-          rows: [
-            { line: "16", label: "Month 1", value: usd(f.monthlyLiability[0]) },
-            { line: "", label: "Month 2", value: usd(f.monthlyLiability[1]) },
-            { line: "", label: "Month 3", value: usd(f.monthlyLiability[2]) },
-            { line: "", label: "Total liability for quarter", value: usd(f.monthlyLiability.reduce((a, b) => a + b, 0)) },
-          ],
-        },
-      ],
-    },
-  });
+      period,
+      data: f,
+      official: hasTemplate("f941", year) ? () => fill941(f, irsEmployer(c), c.depositSchedule === "SEMIWEEKLY" ? "SEMIWEEKLY" : "MONTHLY") : undefined,
+      doc: {
+        form: "941",
+        title: "Employer's QUARTERLY Federal Tax Return",
+        period: `Quarter ${q}, ${year}`,
+        parties: [employerParty(c)],
+        sections: [
+          {
+            heading: "Part 1: Answer these questions for this quarter",
+            rows: [
+              { line: "1", label: "Number of employees who received wages for the pay period including the 12th of the third month", value: n(f.line1_employees) },
+              { line: "2", label: "Wages, tips, and other compensation", value: usd(f.line2_wages) },
+              { line: "3", label: "Federal income tax withheld from wages, tips, and other compensation", value: usd(f.line3_incomeTaxWithheld) },
+              { line: "5a", label: `Taxable social security wages ${usd(f.line5a_ssWages)} x 0.124`, value: usd(f.line5a_ssTax) },
+              { line: "5b", label: `Taxable social security tips ${usd(f.line5b_ssTips)} x 0.124`, value: usd(f.line5b_ssTipsTax) },
+              { line: "5c", label: `Taxable Medicare wages and tips ${usd(f.line5c_medicareWages)} x 0.029`, value: usd(f.line5c_medicareTax) },
+              { line: "5d", label: `Wages subject to Additional Medicare Tax ${usd(f.line5d_addlMedicareWages)} x 0.009`, value: usd(f.line5d_addlMedicareTax) },
+              { line: "5e", label: "Total social security and Medicare taxes", value: usd(f.line5e_total) },
+              { line: "6", label: "Total taxes before adjustments", value: usd(f.line6_totalBeforeAdjustments) },
+              { line: "7", label: "Current quarter's adjustment for fractions of cents", value: usd(f.line7_fractionsOfCents) },
+              { line: "10", label: "Total taxes after adjustments", value: usd(f.line10_totalAfterAdjustments) },
+              { line: "12", label: "Total taxes after adjustments and nonrefundable credits", value: usd(f.line12_totalAfterCredits) },
+              { line: "13", label: "Total deposits for this quarter", value: usd(f.line13_deposits) },
+              { line: "14", label: "Balance due", value: usd(f.line14_balanceDue) },
+              { line: "15", label: "Overpayment", value: usd(f.line15_overpayment) },
+            ],
+          },
+          {
+            heading: "Part 2: Tax liability for the quarter (monthly schedule depositor)",
+            rows: [
+              { line: "16", label: "Month 1", value: usd(f.monthlyLiability[0]) },
+              { line: "", label: "Month 2", value: usd(f.monthlyLiability[1]) },
+              { line: "", label: "Month 3", value: usd(f.monthlyLiability[2]) },
+              { line: "", label: "Total liability for quarter", value: usd(f.monthlyLiability.reduce((a, b) => a + b, 0)) },
+            ],
+          },
+        ],
+      },
+    });
+  }
 
   for (const st of statesPaid(recs)) {
     if (st === "CT") {
@@ -335,16 +354,60 @@ export function yearForms(input: FilingInput, year: number): GeneratedForm[] {
       },
     });
 
+    if (is944(c)) {
+      const liability = ["federal_income", "social_security", "medicare", "additional_medicare", "social_security_er", "medicare_er"].reduce((s, id) => s + sumLines(recs, id), 0);
+      const a = form944(input.records, year, liability);
+      out.push({
+        form: "944",
+        period,
+        data: a,
+        official: hasTemplate("f944", year) ? () => fill944(a, irsEmployer(c)) : undefined,
+        doc: {
+          form: "944",
+          title: "Employer's ANNUAL Federal Tax Return",
+          period,
+          parties: [employerParty(c)],
+          sections: [
+            { heading: "Part 1: Answer these questions for this year", rows: [
+              { line: "1", label: "Wages, tips, and other compensation", value: usd(a.line1_wages) },
+              { line: "2", label: "Federal income tax withheld from wages, tips, and other compensation", value: usd(a.line2_incomeTaxWithheld) },
+              { line: "4a", label: `Taxable social security wages ${usd(a.line4a_ssWages)} x 0.124`, value: usd(a.line4a_ssTax) },
+              { line: "4c", label: `Taxable Medicare wages and tips ${usd(a.line4c_medicareWages)} x 0.029`, value: usd(a.line4c_medicareTax) },
+              { line: "4d", label: `Wages subject to Additional Medicare Tax ${usd(a.line4d_addlMedicareWages)} x 0.009`, value: usd(a.line4d_addlMedicareTax) },
+              { line: "4e", label: "Total social security and Medicare taxes", value: usd(a.line4e_total) },
+              { line: "5", label: "Total taxes before adjustments", value: usd(a.line5_totalBeforeAdjustments) },
+              { line: "6", label: "Current year's adjustments (fractions of cents)", value: usd(a.line6_adjustments) },
+              { line: "7", label: "Total taxes after adjustments", value: usd(a.line7_totalAfterAdjustments) },
+              { line: "9", label: "Total taxes after adjustments and nonrefundable credits", value: usd(a.line9_totalAfterCredits) },
+              { line: "10", label: "Total deposits for this year", value: usd(a.line10_deposits) },
+              { line: "11", label: "Balance due", value: usd(a.line11_balanceDue) },
+              { line: "12a", label: "Overpayment", value: usd(a.line12a_overpayment) },
+            ] },
+            { heading: "Part 2: Tax liability by month", rows: a.monthlyLiability.map((v, i) => ({ line: `13${"abcdefghijkl"[i]}`, label: new Date(Date.UTC(year, i, 1)).toLocaleString("en-US", { month: "long", timeZone: "UTC" }), value: usd(v) })) },
+          ],
+        },
+      });
+    }
+
     w2s = buildW2s(input.records, year, employer(c));
     for (const w of w2s) {
       const p = people.get(w.employeeId);
-      out.push({ form: "W-2", period, recipient: p?.name ?? w.employeeId, data: w, doc: w2Doc(c, p, w) });
+      out.push({
+        form: "W-2",
+        period,
+        recipient: p?.name ?? w.employeeId,
+        data: w,
+        doc: w2Doc(c, p, w),
+        official: p && hasTemplate("fw2", year) ? () => fillW2(w, irsEmployer(c), p) : undefined,
+      });
     }
     const t = w3Totals(w2s);
+    const w2sForW3 = w2s;
     out.push({
       form: "W-3",
       period,
       data: t,
+      official: hasTemplate("fw3", year) ? () => fillW3(t, w2sForW3, irsEmployer(c), is944(c) ? "944" : "941") : undefined,
       doc: {
         form: "W-3",
         title: "Transmittal of Wage and Tax Statements",
@@ -382,6 +445,7 @@ export function yearForms(input: FilingInput, year: number): GeneratedForm[] {
       period,
       recipient: f.contractor.name,
       data: f,
+      official: hasTemplate("f1099nec", year) ? () => fill1099Nec(f, irsEmployer(c)) : undefined,
       doc: {
         form: "1099-NEC",
         title: "Nonemployee Compensation",
@@ -408,6 +472,7 @@ export function yearForms(input: FilingInput, year: number): GeneratedForm[] {
       form: "1096",
       period,
       data: t,
+      official: hasTemplate("f1096", year) ? () => fill1096(t, irsEmployer(c)) : undefined,
       doc: {
         form: "1096",
         title: "Annual Summary and Transmittal of U.S. Information Returns",

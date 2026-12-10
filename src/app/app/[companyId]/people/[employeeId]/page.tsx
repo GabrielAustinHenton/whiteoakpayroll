@@ -89,6 +89,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             {tasks.map((t) => (
               <li key={t.id}>
                 {done[t.id] ? "Done" : `Due ${t.due}`}: {t.title}
+                {t.id === "w4" && latestW4?.formYear === 2026 ? <> (<a href={`/api/employees/${e.id}/w4`} target="_blank" rel="noreferrer">view the signed W-4</a>)</> : null}
                 <span className="small muted"> ({t.id === "new_hire_report" ? "you, for now: White Oak doesn't file new-hire reports yet" : t.owner === "employee" ? "employee" : "you"})</span>
                 {!done[t.id] && t.ifMissing ? <span className="small muted"> {t.ifMissing}</span> : null}
               </li>
@@ -97,6 +98,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
           {duties.map((x) => <p key={x.action} className="small"><b>Send to the state:</b> {x.action}{x.due ? ` Due ${x.due}.` : ""}</p>)}
         </div>
       )}
+      {tasks.length === 0 && latestW4?.formYear === 2026 && <p className="small"><a href={`/api/employees/${e.id}/w4`} target="_blank" rel="noreferrer">View {e.firstName}&apos;s Form W-4</a> on the official IRS form.</p>}
       {i9?.retainUntil && <p className="small muted">Keep their Form I-9 until {dateStr(i9.retainUntil)}, then destroy it.</p>}
       <EmployeeForm companyId={companyId} schedules={schedules} e={e} action={updateEmployee} submit="Save changes" quick={waiting} latestW4={latestW4?.data} />
       {e.status !== "TERMINATED" && (

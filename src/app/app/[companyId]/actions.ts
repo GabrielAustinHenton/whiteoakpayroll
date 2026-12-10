@@ -71,6 +71,7 @@ export async function updateCompany(form: FormData) {
       state: str(form.get("state")),
       zip: str(form.get("zip")),
       depositSchedule: str(form.get("depositSchedule")) === "SEMIWEEKLY" ? "SEMIWEEKLY" : "MONTHLY",
+      federalReturn: str(form.get("federalReturn")) === "944" ? "944" : "941",
     },
   });
   await audit(user.id, companyId, "company.updated");

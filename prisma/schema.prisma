@@ -152,6 +152,8 @@ model Company {
   bankLast4     String?
   /** 941 depositor schedule: MONTHLY or SEMIWEEKLY. */
   depositSchedule String        @default("MONTHLY")
+  /** Federal employment tax return: "941" (quarterly, the default) or "944" (annual, only when the IRS says so in writing). */
+  federalReturn String          @default("941")
   /** Next paper check number to print. */
   nextCheckNumber Int           @default(1001)
   serviceMode   ServiceMode     @default(SELF_SERVE)

@@ -2,6 +2,7 @@ export * from "./calendar";
 export * from "./deposits";
 export * from "./records";
 export * from "./form941";
+export * from "./form944";
 export * from "./form940";
 export * from "./w2";
 export * from "./efw2";
