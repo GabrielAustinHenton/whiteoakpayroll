@@ -65,6 +65,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
           SSN encryption is broken, so nobody can add an employee or finish their details: {encryptionKeyProblem()} In Vercel, set FIELD_ENCRYPTION_KEY to the output of <code>node -e &quot;console.log(require(&apos;crypto&apos;).randomBytes(32).toString(&apos;base64&apos;))&quot;</code> and redeploy.
         </div>
       )}
+      <p className="small"><a href="/admin/leads">Leads: scorecards, state waitlist, bureau partners</a></p>
       <p className="muted small">Signed in as {user.name}. Opening a client shows their account read-only; every admin visit is logged.</p>
 
       <div className="stats">

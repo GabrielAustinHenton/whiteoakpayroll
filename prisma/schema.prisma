@@ -864,3 +864,38 @@ model KioskPin {
   lockedUntil DateTime?
   updatedAt   DateTime  @updatedAt
 }
+
+enum LeadKind {
+  SCORECARD
+  STATE_WAITLIST
+  BUREAU_PARTNER
+}
+
+/**
+ * Someone from the marketing site who is not a customer yet: took the Payroll Readiness Scorecard,
+ * joined the waitlist for a state White Oak does not serve yet, or asked to resell as a bureau.
+ * One row per kind and email; a repeat visit updates it. newsOptIn is the only consent for
+ * marketing email, and unsubscribeToken backs the unsubscribe link in every such email.
+ */
+model Lead {
+  id               String    @id @default(cuid())
+  kind             LeadKind
+  email            String
+  name             String
+  businessName     String    @default("")
+  state            String    @default("")
+  employees        Int?
+  clientCount      Int?
+  currentMethod    String?
+  note             String    @default("")
+  score            Int?
+  answers          Json?
+  newsOptIn        Boolean   @default(false)
+  unsubscribeToken String    @unique
+  unsubscribedAt   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([kind, email])
+  @@index([kind, createdAt])
+}

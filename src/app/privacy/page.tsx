@@ -18,6 +18,7 @@ export default function PrivacyPage() {
         <li><b>Company details:</b> legal name, EIN, address, tax account numbers and bank details for payroll.</li>
         <li><b>Employee and contractor details your employer enters or you enter during onboarding:</b> name, address, Social Security number, date of birth, tax withholding choices (W-4 and state forms), I-9 information, bank accounts for direct deposit, pay, hours and deductions.</li>
         <li><b>Time clock (only if your employer turns on Time Tracking):</b> your location at the moment you punch in or out, to check you are at a work site, and an optional photo taken at the punch.</li>
+        <li><b>Scorecard, waitlist and partner forms:</b> the name, email, business name, state and number of people you pay that you type in, plus your scorecard answers and notes. We use them to show and email your results, to tell you when White Oak opens in your state, or to answer your partner request. We send news emails only if you tick that box, and every one has an unsubscribe link.</li>
         <li><b>Security logs:</b> sign-ins and changes, with time and IP address, so we can spot misuse.</li>
       </ul>
 
