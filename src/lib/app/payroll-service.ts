@@ -164,6 +164,9 @@ export async function filingInput(companyId: string): Promise<FilingInput> {
   return {
     company: {
       legalName: c.legalName,
+      tradeName: c.tradeName,
+      federalReturn: c.federalReturn,
+      depositSchedule: c.depositSchedule,
       ein: c.ein,
       address: { line1: c.addressLine1, city: c.city, state: c.state, zip: c.zip },
       stateIds: Object.fromEntries(c.stateAccounts.map((s) => [s.state, s.withholdingAccount ?? ""])),
@@ -194,7 +197,8 @@ export async function generateFilings(companyId: string, period: string, actorId
   const year = Number(m[1]);
   const forms = m[2] ? quarterForms(input, year, Number(m[2]) as 1 | 2 | 3 | 4) : yearForms(input, year);
   for (const f of forms) {
-    const pdf = Buffer.from(await renderFormPdf(f.doc));
+    // Official IRS form when we hold that year's template; otherwise White Oak's drawn copy.
+    const pdf = Buffer.from(f.official ? await f.official() : await renderFormPdf(f.doc));
     await db.filing.deleteMany({ where: { companyId, form: f.form, period: f.period, recipient: f.recipient ?? null, status: { not: "filed" } } });
     await db.filing.create({
       data: { companyId, form: f.form, period: f.period, recipient: f.recipient ?? null, data: f.data as Prisma.InputJsonValue, pdf },

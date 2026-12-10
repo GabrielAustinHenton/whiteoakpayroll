@@ -39,6 +39,12 @@ export function CompanyForm({ c, ...p }: P & { c: Company }) {
           <option value="SEMIWEEKLY">Semi-weekly</option>
         </select>
       </Field>
+      <Field label="Federal return" hint="Almost every employer files Form 941 each quarter. Choose 944 only if the IRS sent you a letter saying to file Form 944 once a year.">
+        <select name="federalReturn" defaultValue={c.federalReturn}>
+          <option value="941">Form 941, quarterly</option>
+          <option value="944">Form 944, annual (IRS letter)</option>
+        </select>
+      </Field>
       <button type="submit">Save company</button>
     </form>
   );

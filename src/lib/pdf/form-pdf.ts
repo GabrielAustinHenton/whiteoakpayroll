@@ -5,9 +5,9 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
  * employer name, EIN, address) followed by the form's own line numbers and the computed amounts,
  * so the copy in the archive matches the return line for line.
  *
- * These are White Oak's completed copies for records, review and audits. They are not the IRS or
- * state paper form itself; the official paper form (where a state still takes paper) gets the same
- * numbers. Filling the official PDF templates field by field is the next step.
+ * These are White Oak's completed copies for records, review and audits. Federal 941, 944, W-2, W-3,
+ * 1099-NEC and 1096 are archived on the official IRS fill-in PDF instead (src/lib/pdf/irs); this
+ * layout covers the 940, the state returns, paystubs, and any year without an IRS template.
  */
 
 export interface FormRow {

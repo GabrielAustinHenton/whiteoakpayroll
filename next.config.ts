@@ -41,6 +41,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Time clock exports are uploaded through a server action.
   experimental: { serverActions: { bodySizeLimit: "3mb" } },
+  // Official IRS fill-in PDFs are read from disk when filings and W-4s are generated, so ship them
+  // with every server function (and in the standalone Docker build).
+  outputFileTracingIncludes: { "/**/*": ["./src/lib/pdf/irs/templates/*.pdf"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

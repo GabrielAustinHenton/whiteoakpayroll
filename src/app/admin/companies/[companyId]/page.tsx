@@ -105,6 +105,7 @@ export default async function AdminCompany({ params, searchParams }: { params: P
           <tr><td>EIN</td><td>{c.ein}</td></tr>
           <tr><td>Address</td><td>{c.addressLine1}, {c.city}, {c.state} {c.zip}</td></tr>
           <tr><td>Funding bank</td><td>{c.bankLast4 ? `${c.bankName ?? "Bank"} ····${c.bankLast4}` : <span className="muted">Not set</span>}</td></tr>
+          <tr><td>Federal return</td><td>{c.federalReturn === "944" ? "Form 944 (annual)" : "Form 941 (quarterly)"}</td></tr>
           <tr><td>941 deposit schedule</td><td>{c.depositSchedule === "SEMIWEEKLY" ? "Semiweekly" : "Monthly"}</td></tr>
           <tr><td>Next check number</td><td>{c.nextCheckNumber}</td></tr>
           <tr><td>Signed up</td><td>{prettyDate(c.createdAt)}</td></tr>
